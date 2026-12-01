@@ -185,9 +185,18 @@ describe('parseBackendEnv', () => {
       EXPLORER_MIDNIGHT_NETWORKS: 'mainnet',
       EXPLORER_MIDNIGHT_MAINNET_INDEXER_URL: 'https://indexer.mainnet.test/graphql',
     })
-    expect(mainnet).toContain('EXPLORER_MIDNIGHT_MAINNET_SIGNER_CONTRACT_ADDRESS is required')
-    expect(mainnet).toContain('EXPLORER_MIDNIGHT_MAINNET_RESPONDER_CONTRACT_ADDRESS is required')
+    expect(mainnet).not.toContain('CONTRACT_ADDRESS')
     expect(mainnet).toContain('EXPLORER_MIDNIGHT_MAINNET_START_BLOCK is required')
+    const undeployed = failureOf({
+      ...MINIMAL_PREPROD_ENV,
+      EXPLORER_MIDNIGHT_NETWORKS: 'undeployed',
+      EXPLORER_MIDNIGHT_UNDEPLOYED_INDEXER_URL: 'http://127.0.0.1:8088/api/v4/graphql',
+    })
+    expect(undeployed).toContain('EXPLORER_MIDNIGHT_UNDEPLOYED_SIGNER_CONTRACT_ADDRESS is required')
+    expect(undeployed).toContain(
+      'EXPLORER_MIDNIGHT_UNDEPLOYED_RESPONDER_CONTRACT_ADDRESS is required',
+    )
+    expect(undeployed).toContain('EXPLORER_MIDNIGHT_UNDEPLOYED_START_BLOCK is required')
   })
 
   it('takes the poll interval, the tip margin and the range from the decisions by default', () => {

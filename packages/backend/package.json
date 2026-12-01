@@ -15,7 +15,7 @@
     "@midnightntwrk/ledger-v9": "1.0.1",
     "@sig-net/explorer-api": "workspace:*",
     "@sig-net/explorer-lib": "workspace:*",
-    "@sig-net/midnight": "0.26.0-rc.15",
+    "@sig-net/midnight": "0.26.0-rc.16",
     "hono": "^4.13.18",
     "kysely": "^0.29.9",
     "pg": "^8.23.1",
