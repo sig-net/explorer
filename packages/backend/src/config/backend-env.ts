@@ -96,12 +96,22 @@ export const EXPLORER_DEFAULT_MAX_RANGE_BLOCKS = 2_000
 const BLOCKFROST_INDEXER_URLS: Partial<Record<MidnightNetwork, string>> = {
   [MidnightNetwork.Preview]: 'https://midnight-preview.blockfrost.io/api/v0',
   [MidnightNetwork.Preprod]: 'https://midnight-preprod.blockfrost.io/api/v0',
+  [MidnightNetwork.Mainnet]: 'https://midnight-mainnet.blockfrost.io/api/v0',
 }
 
-/** The lower deployment block of the signer and the responder the SDK publishes for a network. */
-const PUBLISHED_CONTRACTS_START_BLOCKS: Partial<Record<DeployedNetwork, number>> = {
-  [MidnightNetwork.Preview]: 44_831,
-  [MidnightNetwork.Preprod]: 3_386_746,
+/**
+ * The first block of a deployed network whose requests the MPC serves at key version 2, the one
+ * key version the SDK derives keys at.
+ */
+export function keyVersion2StartBlock(network: DeployedNetwork): number {
+  return KEY_VERSION_2_START_BLOCKS[network]
+}
+
+/** Each network's tip on 2 December 2026, a placeholder until the key version 2 contracts deploy. */
+const KEY_VERSION_2_START_BLOCKS: Record<DeployedNetwork, number> = {
+  [MidnightNetwork.Preview]: 367_043,
+  [MidnightNetwork.Preprod]: 3_674_213,
+  [MidnightNetwork.Mainnet]: 3_709_688,
 }
 
 /** A schema of one variable, and what it expects, which is all an error says about the value. */
@@ -262,14 +272,12 @@ function readNetwork(
   const startBlockName = `${prefix}_START_BLOCK`
   const startBlock =
     reader.optional(startBlockName, blockCountSchema) ??
-    (reader.isUnset(startBlockName) &&
-    signerContractAddress !== undefined &&
-    responderContractAddress !== undefined
-      ? publishedStartBlock(network, signerContractAddress, responderContractAddress)
+    (reader.isUnset(startBlockName) && network !== MidnightNetwork.Undeployed
+      ? keyVersion2StartBlock(network)
       : undefined)
   if (startBlock === undefined && reader.isUnset(startBlockName)) {
     reader.problems.push(
-      `${startBlockName} is required: expected ${blockCountSchema.expected}, as the network's contracts have no known deployment block`,
+      `${startBlockName} is required: expected ${blockCountSchema.expected}, as a local network has no known start block`,
     )
   }
   if (
@@ -328,20 +336,4 @@ function readContractAddress(
     `${name} is required: expected ${contractAddressSchema.expected}, as the SDK publishes no address for the network`,
   )
   return undefined
-}
-
-function publishedStartBlock(
-  network: MidnightNetwork,
-  signerContractAddress: string,
-  responderContractAddress: string,
-): number | undefined {
-  if (network === MidnightNetwork.Undeployed) {
-    return undefined
-  }
-  const startBlock = PUBLISHED_CONTRACTS_START_BLOCKS[network]
-  return startBlock !== undefined &&
-    signerContractAddress === getSignerContractAddress(network) &&
-    responderContractAddress === getResponderContractAddress(network)
-    ? startBlock
-    : undefined
 }

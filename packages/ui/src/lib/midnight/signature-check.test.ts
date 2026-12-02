@@ -1,41 +1,23 @@
-import { hexToBytes, type SignatureRespondedEvent } from '@sig-net/midnight'
 import { expect, test } from 'vitest'
 
 import {
   SIGNED_REQUEST as REQUEST,
-  SIGNED_REQUEST_ID as REQUEST_ID,
+  SIGNED_REQUEST_EVM_TRANSACTION_HASH as EVM_TRANSACTION_HASH,
+  SIGNED_REQUEST_FOREIGN_RESPONSE as FOREIGN_RESPONSE,
   SIGNED_REQUEST_MPC_RESPONSE as MPC_RESPONSE,
   SIGNED_REQUEST_MPC_ROOT_KEY as REQUEST_ROOT_KEY,
+  SIGNED_REQUEST_SIGNING_KEY as SIGNING_KEY,
 } from './sign-bidirectional-event.fixture'
 import { checkSignature } from './signature-check'
 
-// A signature posted for the request that declares its request id but is by another key.
-const FOREIGN_RESPONSE: SignatureRespondedEvent = {
-  requestId: REQUEST_ID,
-  signature: {
-    bigR: {
-      x: hexToBytes('4fc634397434856b2b4d5bdda98a341c644671871bba483f4e741185add33460'),
-      y: hexToBytes('144ed4e92179d0cab798c4d2718d0708886e2e8f4ff9a2ffa2e8d19e40bf8e67'),
-    },
-    s: hexToBytes('02fde60d4ae4f0abb4e3a230bba948aa7df63910469bd272adfe2fb354a13965'),
-    recoveryId: 0n,
-  },
-}
-
-const SIGNING_KEY = {
-  publicKey:
-    '0x043e077b539825060243d0bd86fdc2a5587c0733dfe1bf7fea8bd77206301ba7e11e0c2bcfceb32cd3df17a0597712ea5d9a07ab240f7d1db2529c77473db1bdd6',
-  evmAddress: '0xCAE822d4c5858b5d8E3b648E008c0Af7577e7B59',
-}
-
-test('the MPC signature is valid and yields the hash the transaction has on Sepolia', () => {
+test('the signature by the request signing key is valid and yields the signed transaction', () => {
   expect(checkSignature(REQUEST_ROOT_KEY, REQUEST, MPC_RESPONSE)).toEqual({
     status: 'valid',
     signingKey: SIGNING_KEY,
-    evmTransactionHash: '0x84e8c369f283eb7ca26693d0db2092e121407d140a9a4657ac7780182f963f13',
+    evmTransactionHash: EVM_TRANSACTION_HASH,
     // Its Keccak-256 is the hash above.
     signedEvmTransaction:
-      '0x02f8b483aa36a780843b9aca008506fc23ac00830186a094575547b4b43a10086c8e812588c43b57a640628980b844a9059cbb00000000000000000000000043b14b01223465fecb212c83f96dba6e167ad7db00000000000000000000000000000000000000000000000000000000000f4240c001a05399e44261c553b474396726a12b361a1ceec85988dfae3fbfc9935f8b3e20cea077cf5968439ef22a5b9528b8e6c1e2a4725281847e2d7d908eaf8fe2020fb132',
+      '0x02f8b483aa36a780843b9aca008506fc23ac00830186a094575547b4b43a10086c8e812588c43b57a640628980b844a9059cbb00000000000000000000000043b14b01223465fecb212c83f96dba6e167ad7db00000000000000000000000000000000000000000000000000000000000f4240c001a0614f87206925ec1f11c103077862da20a7d82753e4779ce7318030e7f03e8643a04578f2f6c22319c394b9de3295650b55286a6058706d826d4ca2d6146e89e9d5',
   })
 })
 
@@ -46,7 +28,7 @@ test('a signature by another key is invalid', () => {
   })
 })
 
-test('the MPC signature is not valid for the same request on another path', () => {
+test('the signature is not valid for the same request on another path', () => {
   const check = checkSignature(
     REQUEST_ROOT_KEY,
     { ...REQUEST, path: new Uint8Array(32) },
@@ -57,4 +39,11 @@ test('the MPC signature is not valid for the same request on another path', () =
 
 test('an invalid root key leaves nothing to check against', () => {
   expect(checkSignature('not a key', REQUEST, MPC_RESPONSE)).toEqual({ status: 'no-root-key' })
+})
+
+test('a request at another key version is not checked', () => {
+  expect(checkSignature(REQUEST_ROOT_KEY, { ...REQUEST, keyVersion: 1n }, MPC_RESPONSE)).toEqual({
+    status: 'unsupported-key-version',
+    keyVersion: 1n,
+  })
 })

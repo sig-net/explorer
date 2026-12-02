@@ -10,6 +10,7 @@ import {
   EXPLORER_DEFAULT_MAX_RANGE_BLOCKS,
   EXPLORER_DEFAULT_POLL_INTERVAL_SECONDS,
   EXPLORER_DEFAULT_TIP_MARGIN_BLOCKS,
+  keyVersion2StartBlock,
   parseBackendEnv,
 } from './backend-env.ts'
 
@@ -149,44 +150,42 @@ describe('parseBackendEnv', () => {
     )
   })
 
-  it("takes the SDK's addresses and their deployment block by default", () => {
+  it("takes the SDK's addresses and the key version 2 start block by default", () => {
     const config = parseBackendEnv({
       ...MINIMAL_PREPROD_ENV,
-      EXPLORER_MIDNIGHT_NETWORKS: 'preprod,preview',
+      EXPLORER_MIDNIGHT_NETWORKS: 'preprod,preview,mainnet',
       EXPLORER_MIDNIGHT_PREVIEW_INDEXER_URL: 'https://indexer.preview.test/graphql',
+      EXPLORER_MIDNIGHT_PREVIEW_SIGNER_CONTRACT_ADDRESS: SIGNER,
+      EXPLORER_MIDNIGHT_MAINNET_BLOCKFROST_PROJECT_ID: 'mainnetAb',
     })
-    const [preprod, preview] = config.networks
+    const [preprod, preview, mainnet] = config.networks
     expect(preprod?.config).toMatchObject({
       signerContractAddress: getSignerContractAddress(MidnightNetwork.Preprod),
       responderContractAddress: getResponderContractAddress(MidnightNetwork.Preprod),
-      startBlock: 3_386_746,
+      startBlock: keyVersion2StartBlock(MidnightNetwork.Preprod),
     })
     expect(preview?.config).toMatchObject({
-      signerContractAddress: getSignerContractAddress(MidnightNetwork.Preview),
+      signerContractAddress: SIGNER,
       responderContractAddress: getResponderContractAddress(MidnightNetwork.Preview),
-      startBlock: 44_831,
+      startBlock: keyVersion2StartBlock(MidnightNetwork.Preview),
+    })
+    expect(mainnet?.config).toMatchObject({
+      signerContractAddress: getSignerContractAddress(MidnightNetwork.Mainnet),
+      responderContractAddress: getResponderContractAddress(MidnightNetwork.Mainnet),
+      startBlock: keyVersion2StartBlock(MidnightNetwork.Mainnet),
+      sourceUrl: 'https://midnight-mainnet.blockfrost.io/api/v0?project_id=mainnetAb',
     })
     expect(
-      failureOf({
-        ...MINIMAL_PREPROD_ENV,
-        EXPLORER_MIDNIGHT_NETWORKS: 'preview',
-        EXPLORER_MIDNIGHT_PREVIEW_INDEXER_URL: 'https://indexer.preview.test/graphql',
-        EXPLORER_MIDNIGHT_PREVIEW_RESPONDER_CONTRACT_ADDRESS: RESPONDER,
-      }),
-    ).toContain('EXPLORER_MIDNIGHT_PREVIEW_START_BLOCK is required')
-    expect(
-      failureOf({
-        ...MINIMAL_PREPROD_ENV,
-        EXPLORER_MIDNIGHT_PREPROD_SIGNER_CONTRACT_ADDRESS: SIGNER,
-      }),
-    ).toContain('EXPLORER_MIDNIGHT_PREPROD_START_BLOCK is required')
-    const mainnet = failureOf({
-      ...MINIMAL_PREPROD_ENV,
-      EXPLORER_MIDNIGHT_NETWORKS: 'mainnet',
-      EXPLORER_MIDNIGHT_MAINNET_INDEXER_URL: 'https://indexer.mainnet.test/graphql',
-    })
-    expect(mainnet).not.toContain('CONTRACT_ADDRESS')
-    expect(mainnet).toContain('EXPLORER_MIDNIGHT_MAINNET_START_BLOCK is required')
+      parseBackendEnv({ ...MINIMAL_PREPROD_ENV, EXPLORER_MIDNIGHT_PREPROD_START_BLOCK: '7' })
+        .networks[0]?.config.startBlock,
+    ).toBe(7)
+    for (const network of [
+      MidnightNetwork.Preview,
+      MidnightNetwork.Preprod,
+      MidnightNetwork.Mainnet,
+    ] as const) {
+      expect(keyVersion2StartBlock(network)).toBeGreaterThan(0)
+    }
     const undeployed = failureOf({
       ...MINIMAL_PREPROD_ENV,
       EXPLORER_MIDNIGHT_NETWORKS: 'undeployed',

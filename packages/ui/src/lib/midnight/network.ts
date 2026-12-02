@@ -1,4 +1,5 @@
 import {
+  type DeployedNetwork,
   getMpcOutputCacheUrl,
   getMpcRootPublicKey,
   MidnightNetwork,
@@ -120,9 +121,6 @@ export function parseMidnightUndeployedEnv(
   }
 }
 
-/** The networks the SDK publishes an MPC root public key and an MPC output cache for. */
-export type MpcPublishedNetwork = MidnightNetwork.Preview | MidnightNetwork.Preprod
-
 const MPC_ENV_NAMES = {
   [MidnightNetwork.Preview]: {
     mpcRootPublicKey: 'VITE_MIDNIGHT_PREVIEW_MPC_ROOT_PUBLIC_KEY',
@@ -132,14 +130,18 @@ const MPC_ENV_NAMES = {
     mpcRootPublicKey: 'VITE_MIDNIGHT_PREPROD_MPC_ROOT_PUBLIC_KEY',
     mpcOutputCacheUrl: 'VITE_MIDNIGHT_PREPROD_MPC_OUTPUT_CACHE_URL',
   },
+  [MidnightNetwork.Mainnet]: {
+    mpcRootPublicKey: 'VITE_MIDNIGHT_MAINNET_MPC_ROOT_PUBLIC_KEY',
+    mpcOutputCacheUrl: 'VITE_MIDNIGHT_MAINNET_MPC_OUTPUT_CACHE_URL',
+  },
 } as const satisfies Record<
-  MpcPublishedNetwork,
+  DeployedNetwork,
   Record<'mpcRootPublicKey' | 'mpcOutputCacheUrl', keyof ImportMetaEnv>
 >
 
 export type MidnightMpcEnv = Pick<
   ImportMetaEnv,
-  (typeof MPC_ENV_NAMES)[MpcPublishedNetwork]['mpcRootPublicKey' | 'mpcOutputCacheUrl']
+  (typeof MPC_ENV_NAMES)[DeployedNetwork]['mpcRootPublicKey' | 'mpcOutputCacheUrl']
 >
 
 /**
@@ -150,7 +152,7 @@ export type MidnightMpcEnv = Pick<
  */
 export function parseMidnightMpcEnv(
   env: MidnightMpcEnv,
-  network: MpcPublishedNetwork,
+  network: DeployedNetwork,
 ): Pick<MidnightNetworkConfig, 'mpcRootPublicKey' | 'mpcOutputCacheUrl'> {
   const names = MPC_ENV_NAMES[network]
   return {
@@ -177,11 +179,9 @@ export const MIDNIGHT_NETWORK_DEFAULTS: Record<MidnightNetwork, MidnightNetworkC
     ...parseMidnightMpcEnv(EXPLORER_ENV, MidnightNetwork.Preprod),
     ...EVM_RPC_DEFAULTS,
   },
-  // TODO: populate for this network once released to it
   [MidnightNetwork.Mainnet]: {
-    mpcRootPublicKey: '',
+    ...parseMidnightMpcEnv(EXPLORER_ENV, MidnightNetwork.Mainnet),
     ...EVM_RPC_DEFAULTS,
-    mpcOutputCacheUrl: '',
   },
 }
 

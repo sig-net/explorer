@@ -90,7 +90,7 @@ EXPLORER_MIDNIGHT_PREPROD_BLOCKFROST_PROJECT_ID=<your project id>
 ```
 
 Start the backend. It listens on `127.0.0.1:8080`, migrates the database and starts reading
-preprod from the block the Signet contracts were deployed in, logging each range it stores:
+preprod from its key version 2 start block, logging each range it stores:
 
 ```bash
 yarn dev:backend

@@ -22,13 +22,16 @@ import { ExplorerApiProvider } from '@/components/contexts/ExplorerApiContext'
 import { MidnightProvider, useMidnight } from '@/components/contexts/MidnightContext'
 import { ThemeProvider } from '@/components/contexts/ThemeContext'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { truncateMiddle } from '@/lib/format'
 import { DEFAULT_MIDNIGHT_NETWORK, type MidnightNetworkConfig } from '@/lib/midnight/network'
 import { inspectedLifecycle } from '@/lib/midnight/inspected-sign-bidirectional-lifecycle.fixture'
 import {
   SIGNED_REQUEST,
+  SIGNED_REQUEST_EVM_TRANSACTION_HASH,
   SIGNED_REQUEST_ID,
   SIGNED_REQUEST_MPC_RESPONSE,
   SIGNED_REQUEST_MPC_ROOT_KEY,
+  SIGNED_REQUEST_SIGNING_KEY,
 } from '@/lib/midnight/sign-bidirectional-event.fixture'
 import {
   EXECUTED_TRUE_ATTESTATION,
@@ -276,9 +279,9 @@ test('verifies a signature against the request the lifecycle carries', async () 
   ])
   await expect.element(screen.getByText('EVM Txn Hash:')).toBeVisible()
   const text = screen.container.textContent
-  expect(text).toContain('valid for key0x04...bdd6')
+  expect(text).toContain(`valid for key${truncateMiddle(SIGNED_REQUEST_SIGNING_KEY.publicKey)}`)
   expect(text).not.toContain('not valid for key')
-  expect(text).toContain('EVM Txn Hash:0x84...3f13')
+  expect(text).toContain(`EVM Txn Hash:${truncateMiddle(SIGNED_REQUEST_EVM_TRANSACTION_HASH)}`)
 })
 
 test('a failed inspection leaves the signature unverified and says why', async () => {

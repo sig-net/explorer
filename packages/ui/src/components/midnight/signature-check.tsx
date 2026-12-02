@@ -40,6 +40,13 @@ function NotificationSignatureCheck({
       </span>
     )
   }
+  if (check.status === 'unsupported-key-version') {
+    return (
+      <span className="text-muted-foreground">
+        requested at key version {String(check.keyVersion)}, which the MPC does not sign at
+      </span>
+    )
+  }
   if (check.status === 'invalid') {
     return (
       <span className="text-destructive inline-flex flex-wrap items-center gap-1">

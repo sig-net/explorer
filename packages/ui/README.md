@@ -33,6 +33,8 @@ build. Restart `yarn dev:ui` after editing it, or let it restart on its own when
 | `VITE_MIDNIGHT_PREVIEW_MPC_OUTPUT_CACHE_URL`   | Preview's MPC output cache. The URL the SDK publishes when unset                                       |
 | `VITE_MIDNIGHT_PREPROD_MPC_ROOT_PUBLIC_KEY`    | Preprod's MPC root public key. The key the SDK publishes when unset                                    |
 | `VITE_MIDNIGHT_PREPROD_MPC_OUTPUT_CACHE_URL`   | Preprod's MPC output cache. The URL the SDK publishes when unset                                       |
+| `VITE_MIDNIGHT_MAINNET_MPC_ROOT_PUBLIC_KEY`    | Mainnet's MPC root public key. The key the SDK publishes when unset                                    |
+| `VITE_MIDNIGHT_MAINNET_MPC_OUTPUT_CACHE_URL`   | Mainnet's MPC output cache. The URL the SDK publishes when unset                                       |
 | `VITE_MIDNIGHT_UNDEPLOYED_MPC_ROOT_PUBLIC_KEY` | A local `undeployed` stack's MPC root public key, which every stack generates afresh. Empty when unset |
 | `VITE_MIDNIGHT_ETHEREUM_MAINNET_RPC_URL`       | The EVM RPC endpoint for Ethereum mainnet. A keyless public node when unset                            |
 | `VITE_MIDNIGHT_ETHEREUM_SEPOLIA_RPC_URL`       | The EVM RPC endpoint for Sepolia. A keyless public node when unset                                     |

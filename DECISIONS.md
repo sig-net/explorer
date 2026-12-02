@@ -307,3 +307,15 @@ cluster.
 
 This would change if the UI were served from the backend's origin, which would drop CORS and could
 fold the two images into one.
+
+## Key version 2 only
+
+The explorer verifies requests at key version 2 alone, and reads each deployed network from a
+start block the backend holds for it (`keyVersion2StartBlock`).
+
+Why: the SDK derives keys at key version 2 only, since the MPC serves bidirectional requests at no
+other version. A request at key version 1 has a signing key the explorer cannot derive, so the UI
+says its key version is not signed at, and the backend indexes nothing before the block from which
+the MPC serves key version 2.
+
+This would change if the SDK derived keys at more than one key version.

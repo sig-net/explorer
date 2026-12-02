@@ -84,6 +84,7 @@ test('the undeployed env reads its MPC root public key, empty while unset', () =
 test.each([
   [MidnightNetwork.Preview, 'PREVIEW'],
   [MidnightNetwork.Preprod, 'PREPROD'],
+  [MidnightNetwork.Mainnet, 'MAINNET'],
 ] as const)(
   '%s env values replace the published ones, which stand while unset',
   (network, infix) => {

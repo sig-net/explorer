@@ -1,19 +1,19 @@
 import { hexToBytes, OutputKind, type RespondBidirectionalEvent } from '@sig-net/midnight'
 
+import { SIGNED_REQUEST_ID, SIGNED_REQUEST_MPC_ROOT_KEY } from './sign-bidirectional-event.fixture'
+
 // Attestations for SIGNED_REQUEST, minted in Node with `attestRespondBidirectional` from
 // `@sig-net/midnight/testing`, which does not run in a browser.
 
-/** The public key of the root secret key 0x11 repeated 32 times. */
-export const FIXTURE_MPC_ROOT_KEY =
-  '0x044f355bdcb7cc0af728ef3cceb9615d90684bb5b2ca5f859ab0f0b704075871aa385b6b1b8ead809ca67454d9683fcf2ba03456d6fe2c4abe2b07f0fbdbb2f1c1'
+export const FIXTURE_MPC_ROOT_KEY = SIGNED_REQUEST_MPC_ROOT_KEY
 
 /** The response key {@link FIXTURE_MPC_ROOT_KEY} derives for the request's sender. */
 export const FIXTURE_RESPONSE_KEY =
-  '0x04be1b56c960a46412c14d490b60d347b973fd2b1b49afda3a13abb3ea723f4f870a5c120e28a9a89a3aa4ace727e3206ae61e55407e2495554418a5dbd2887060'
+  '0x04e38d243d446c4eb45030a594e734e3f754234c9144c6ec2bdaad5eb6e41d4ba0424e33b550b81d655492b753a33c91016dec9c25f76a23b0010b9a473224b7ef'
 
 export const FIXTURE_BLOCK_HEIGHT = 9_000_000n
 
-const REQUEST_ID = hexToBytes('7ff28136c33741c0c453461823ef424a5d2af315c48fa4094eb4cac671008c00')
+const REQUEST_ID = SIGNED_REQUEST_ID
 
 /** Over the single byte 1: the ERC20 transfer's `true`, Borsh serialised. */
 export const EXECUTED_TRUE_ATTESTATION: RespondBidirectionalEvent = {
@@ -22,14 +22,14 @@ export const EXECUTED_TRUE_ATTESTATION: RespondBidirectionalEvent = {
   outputKind: OutputKind.executed,
   serializedOutputLength: 1n,
   outputHash: hexToBytes('964128a9faf20651ee613e71193d276de06718f194a8517e32805be89e1d6e00'),
-  digest: hexToBytes('2fba913ea7d841e829162f6cb61afcc26c96c8c5cb5f0d718604fc97d0a00300'),
+  digest: hexToBytes('ac629904fe0cd2209a80acc623867cbab719038946045726fb7d013044fb8500'),
   signature: {
     bigR: {
-      x: hexToBytes('ee0fbdd6b7af5420f09b18f189ce75648cab37079dcce1efb1d309ace8c832b8'),
-      y: hexToBytes('d048914c61662a812c6ef2e27df74c2b669d11e05990c81b1c8164dd00051850'),
+      x: hexToBytes('398ca3a6231346394aa676dd761f9294cd5c8303293a1a39cd9af7d94e8c725d'),
+      y: hexToBytes('99729f8fbd23e5ae799512d3645c2fa7a0b78c3bafbe04101cc17a68a4ac246f'),
     },
-    s: hexToBytes('7165ea491441ba64f7d5604be82b0e81ed9b2230cab6962654d4f833fc2ff743'),
-    recoveryId: 0n,
+    s: hexToBytes('542d264cf5254f83f9c6d2f06292e7c3a1ad3f8f0d3aa9fc139c5589a4e672fb'),
+    recoveryId: 1n,
   },
 }
 
@@ -41,13 +41,13 @@ export const EMPTY_OUTPUT_ATTESTATIONS: Record<OutputKind, RespondBidirectionalE
     outputKind: OutputKind.executed,
     serializedOutputLength: 0n,
     outputHash: hexToBytes('457658ccd1c76524eb79c8b2b32db01dadf14adf6c74e27d870b31a941bce600'),
-    digest: hexToBytes('74f78c7414806592abd1c3ad1aa0c3a4729155291a2547ace533c5cc92f88200'),
+    digest: hexToBytes('0e252925a96a73896d162c995d37b8a00441a04e457cc37454ea105a5c71c300'),
     signature: {
       bigR: {
-        x: hexToBytes('02da640e10bd095c49890d7c5e0533de6b27cb9038af046e82aa32bbedd74580'),
-        y: hexToBytes('6d85bd2badf64c05bffde2d9fde8b77cb61afca323fdc2501fd2e347c1702f0c'),
+        x: hexToBytes('76c53ff2f97ae545c42cb47456c802a0d504388d796e6015d53b5c536404ad37'),
+        y: hexToBytes('5295ab546e26afe29ed17b761af71762935a11154980ac314117e823723ed036'),
       },
-      s: hexToBytes('0fb44c3a88065a532e2e37efe13490a02fae14b7b32f77b6d6b111a088f516df'),
+      s: hexToBytes('660215657aa16da0c7369c8c85ffeffc21a73efe6d0ae06cbcf37219e892ee53'),
       recoveryId: 0n,
     },
   },
@@ -57,14 +57,14 @@ export const EMPTY_OUTPUT_ATTESTATIONS: Record<OutputKind, RespondBidirectionalE
     outputKind: OutputKind.failed,
     serializedOutputLength: 0n,
     outputHash: hexToBytes('457658ccd1c76524eb79c8b2b32db01dadf14adf6c74e27d870b31a941bce600'),
-    digest: hexToBytes('756484f9932b34d716662b500975cfd93c0d796707c516ca2adeb10594d9cc00'),
+    digest: hexToBytes('8a6202acf6dccb55c058c7cc68d331c7a14d2c6d3fb838758dcc87b2b4271700'),
     signature: {
       bigR: {
-        x: hexToBytes('9d6ff79074f8d91dbc21a1d1ce82faac413656dc338780eb4b6abd0a13171069'),
-        y: hexToBytes('65046f4769bbed1bdd4a1f697f4dade150d740556daca6a1dd3e4591a78a32eb'),
+        x: hexToBytes('0e88af4e0b3d92bb8f5a34779a15aa0cc5b1f9fe3e3224e6b73235f8b470d45a'),
+        y: hexToBytes('06ef48e00b3a368b57166ffcef9c54cda7575299910ff0a2de13b875dd6ad72e'),
       },
-      s: hexToBytes('5ff6e8106c16cf86bf9b01cee3fea8c3b41f34be0ebfc87ee13d8b8741956c0d'),
-      recoveryId: 1n,
+      s: hexToBytes('358f9a891b2cb60f916c5f47ef21e9b34d60658c06672f61805b8b275c01c270'),
+      recoveryId: 0n,
     },
   },
   [OutputKind.unviable]: {
@@ -73,14 +73,14 @@ export const EMPTY_OUTPUT_ATTESTATIONS: Record<OutputKind, RespondBidirectionalE
     outputKind: OutputKind.unviable,
     serializedOutputLength: 0n,
     outputHash: hexToBytes('457658ccd1c76524eb79c8b2b32db01dadf14adf6c74e27d870b31a941bce600'),
-    digest: hexToBytes('8889c3c061df08901cd9afcc9ec39d0b04997211b778cf4b9f61304fd42a9300'),
+    digest: hexToBytes('a12195aed41486224005d9b80c65c75be453c71fd9d3fd4c6bec717d1e2c4100'),
     signature: {
       bigR: {
-        x: hexToBytes('eb576f03e058a7647977100399b03fd87ac09eb9b3af54e28c993f6a98611510'),
-        y: hexToBytes('06e0748c6d36ac840892b37fdb6165698f499e5b333e72d445209d1b253cf656'),
+        x: hexToBytes('20ebf92214561a7808f409c57fcfe8ed490205f5c34cf23f28b67400feecbe12'),
+        y: hexToBytes('34ab6123961552a242a791a2b5de5f9621f1e139bdeebd65038d032343bac53f'),
       },
-      s: hexToBytes('2f6781c697554c7ff26b423b4269672f684754e82fd1749266d8a682cfe12c3d'),
-      recoveryId: 0n,
+      s: hexToBytes('5033f0a3282290c4b7eeb59b6e2657f9f696bbab734536426c97e8410660d087'),
+      recoveryId: 1n,
     },
   },
 }
@@ -92,13 +92,13 @@ export const FOREIGN_KEY_ATTESTATION: RespondBidirectionalEvent = {
   outputKind: OutputKind.failed,
   serializedOutputLength: 0n,
   outputHash: hexToBytes('457658ccd1c76524eb79c8b2b32db01dadf14adf6c74e27d870b31a941bce600'),
-  digest: hexToBytes('756484f9932b34d716662b500975cfd93c0d796707c516ca2adeb10594d9cc00'),
+  digest: hexToBytes('8a6202acf6dccb55c058c7cc68d331c7a14d2c6d3fb838758dcc87b2b4271700'),
   signature: {
     bigR: {
-      x: hexToBytes('a765f5133c3f135bf0a9aabc4dc49650a1bdb0c0a09d368302d3fc7324f2cdd6'),
-      y: hexToBytes('861d24591a3ee2887e6e862d377c741371ce5033085e843ac87e703fd8707c9a'),
+      x: hexToBytes('1acb31ed57a40a533951149f7e81eb8fd74dd83923bf4c428626689b2eada5db'),
+      y: hexToBytes('0508b8dde0c8bba93d1d1709be630a6a330a66b5ed4b426730d610aea046e367'),
     },
-    s: hexToBytes('27079b73abcc141288b0cdba246e53c47888d667dcde43da293332b1909ca896'),
-    recoveryId: 0n,
+    s: hexToBytes('75cbb692d0501182b0bd950aacfbbf6ad5cc88fe542bfe4e28909803412d3394'),
+    recoveryId: 1n,
   },
 }

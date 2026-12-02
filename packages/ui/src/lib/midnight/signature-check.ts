@@ -1,4 +1,5 @@
 import {
+  SIGNET_DEFAULT_KEY_VERSION,
   signBidirectionalEventToSignedEvmTransaction,
   type SignatureRespondedEvent,
   type SignBidirectionalEvent,
@@ -11,6 +12,8 @@ import { deriveRequestSigningKey, type RequestSigningKey } from '@/lib/midnight/
 export type SignatureCheck =
   /** The configured MPC root public key is not a valid key, so the request has no key to check. */
   | { readonly status: 'no-root-key' }
+  /** The request names a key version the MPC serves no bidirectional request at. */
+  | { readonly status: 'unsupported-key-version'; readonly keyVersion: bigint }
   /** The signature, over the request's transaction, recovers to another key. */
   | { readonly status: 'invalid'; readonly signingKey: RequestSigningKey }
   | {
@@ -33,6 +36,9 @@ export function checkSignature(
   const signingKey = deriveRequestSigningKey(mpcRootPublicKey, request)
   if (signingKey === null) {
     return { status: 'no-root-key' }
+  }
+  if (request.keyVersion !== SIGNET_DEFAULT_KEY_VERSION) {
+    return { status: 'unsupported-key-version', keyVersion: request.keyVersion }
   }
   if (!verifySignatureRespondedEvent(request, response, signingKey.evmAddress)) {
     return { status: 'invalid', signingKey }
