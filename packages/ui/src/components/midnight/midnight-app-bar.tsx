@@ -1,6 +1,7 @@
 import { Link, useLocation, useSearch } from '@tanstack/react-router'
 
 import { MidnightConfiguration } from '@/components/midnight/midnight-configuration'
+import { MidnightNetworkSelect } from '@/components/midnight/midnight-network-select'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
 const TABS = [
@@ -36,7 +37,10 @@ export function MidnightAppBar() {
             ))}
           </TabsList>
         </Tabs>
-        <MidnightConfiguration />
+        <div className="flex items-center gap-2">
+          <MidnightNetworkSelect aria-label="Network" />
+          <MidnightConfiguration />
+        </div>
       </div>
     </div>
   )

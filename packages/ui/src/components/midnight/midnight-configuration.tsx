@@ -1,4 +1,3 @@
-import { useLocation, useNavigate } from '@tanstack/react-router'
 import { Settings } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -11,23 +10,12 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from '@/components/ui/popover'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { DetailLine, DetailList } from '@/components/detail-list'
-import {
-  type ServedNetworks,
-  isUnservedNetwork,
-  useMidnight,
-} from '@/components/contexts/MidnightContext'
+import { MidnightNetworkSelect } from '@/components/midnight/midnight-network-select'
+import { type ServedNetworks, useMidnight } from '@/components/contexts/MidnightContext'
 import { Separator } from '@/components/ui/separator'
 import { MidnightNetwork } from '@sig-net/midnight'
-import { MIDNIGHT_NETWORKS } from '@sig-net/explorer-lib'
 import { type MidnightNetworkConfig, parseMpcRootPublicKey } from '@/lib/midnight/network'
 
 interface ConfigField {
@@ -52,8 +40,6 @@ const CONFIG_FIELDS: readonly ConfigField[] = [
 ]
 
 export function MidnightConfiguration() {
-  const navigate = useNavigate()
-  const { pathname, searchStr } = useLocation()
   const {
     network,
     config,
@@ -63,16 +49,6 @@ export function MidnightConfiguration() {
     setConfig,
     resetDefaults,
   } = useMidnight()
-
-  // The URL owns the selected network and the route layout copies it into the context, so
-  // selecting here rewrites the query string of whichever Midnight page is open.
-  const selectNetwork = (next: MidnightNetwork | null) => {
-    if (next !== null && next !== network) {
-      const query = new URLSearchParams(searchStr)
-      query.set('networkId', next)
-      void navigate({ href: `${pathname}?${query.toString()}` })
-    }
-  }
 
   return (
     <Popover>
@@ -95,21 +71,7 @@ export function MidnightConfiguration() {
         <div className="mt-4 flex flex-col gap-4">
           <div className="flex flex-col gap-2">
             <Label htmlFor="midnight-network">Network</Label>
-            <Select<MidnightNetwork> value={network} onValueChange={selectNetwork}>
-              <SelectTrigger id="midnight-network" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {MIDNIGHT_NETWORKS.map((option) => (
-                  <SelectItem key={option} value={option}>
-                    {option}
-                    {isUnservedNetwork(servedNetworks, option) && (
-                      <span className="text-muted-foreground">(unavailable)</span>
-                    )}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <MidnightNetworkSelect id="midnight-network" className="w-full" />
           </div>
           <section aria-labelledby="midnight-served-config" className="flex flex-col gap-2">
             <h3 id="midnight-served-config" className="text-sm font-medium">

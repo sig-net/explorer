@@ -304,7 +304,8 @@ test('marks a network the backend does not serve', async () => {
   expect(screen.getByRole('table').elements()).toHaveLength(0)
   const popup = await openConfiguration(screen)
   expect(popup.textContent).toContain('This backend does not index mainnet')
-  await screen.getByRole('combobox', { name: 'Network' }).click()
+  expect(screen.getByRole('combobox', { name: 'Network' }).elements()).toHaveLength(2)
+  await screen.getByRole('combobox', { name: 'Network' }).first().click()
   await expect.element(screen.getByRole('option', { name: 'mainnet (unavailable)' })).toBeVisible()
   await expect
     .element(screen.getByRole('option', { name: 'undeployed (unavailable)' }))
