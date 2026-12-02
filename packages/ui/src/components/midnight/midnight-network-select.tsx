@@ -40,7 +40,7 @@ export function MidnightNetworkSelect({
       <SelectTrigger id={id} className={className} aria-label={ariaLabel}>
         <SelectValue />
       </SelectTrigger>
-      <SelectContent>
+      <SelectContent align="end" alignItemWithTrigger={false} className="w-auto">
         {MIDNIGHT_NETWORKS.map((option) => (
           <SelectItem key={option} value={option}>
             {option}
