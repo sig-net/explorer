@@ -107,10 +107,10 @@ export function keyVersion2StartBlock(network: DeployedNetwork): number {
   return KEY_VERSION_2_START_BLOCKS[network]
 }
 
-/** Each network's tip on 2 December 2026, a placeholder until the key version 2 contracts deploy. */
+/** Placeholders until the key version 2 contracts deploy: blocks of 2 December 2026. */
 const KEY_VERSION_2_START_BLOCKS: Record<DeployedNetwork, number> = {
-  [MidnightNetwork.Preview]: 367_043,
-  [MidnightNetwork.Preprod]: 3_674_213,
+  [MidnightNetwork.Preview]: 365_041,
+  [MidnightNetwork.Preprod]: 3_672_557,
   [MidnightNetwork.Mainnet]: 3_709_688,
 }
 

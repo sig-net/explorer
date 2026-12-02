@@ -60,7 +60,7 @@ serves, so the UI shows the indexer's URL without it.
 A deployed network is read from its key version 2 start block unless
 `EXPLORER_MIDNIGHT_<NETWORK>_START_BLOCK` says otherwise: the first block whose requests the MPC
 serves at key version 2, the one key version the explorer verifies. `keyVersion2StartBlock` in
-`src/config/backend-env.ts` holds one per network. Each is the network's tip on 2 December 2026, a
+`src/config/backend-env.ts` holds one per network. Each is a block of 2 December 2026, a
 placeholder until the key version 2 contracts are deployed.
 
 A local `undeployed` stack generates its own contracts, so it needs its indexer URL, both addresses
