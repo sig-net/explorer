@@ -144,19 +144,25 @@ The `docker-build` workflow builds both images for linux/amd64 and linux/arm64 o
 touches them, each on a runner of that architecture, and runs each one: the backend's migration
 and server against a PostgreSQL, and the UI's page. It pushes nothing.
 
-The `docker-publish` workflow publishes both images to GitHub Packages on a release tag:
+The `docker-publish` workflow publishes both images on a release tag:
 
 ```bash
 git tag v1.2.0-rc.1 && git push origin v1.2.0-rc.1
 ```
 
-gives `ghcr.io/sig-net/explorer:v1.2.0-rc.1` (the UI) and
-`ghcr.io/sig-net/explorer-backend:v1.2.0-rc.1` (the backend), each also tagged with the commit
-hash and, for every publish, `latest`. A stable tag (`v1.2.0`) must point at a commit on `main`,
-while `-rc` tags may come from any branch. The workflow builds linux/amd64 and linux/arm64 on
-native runners and combines them into one multi-architecture manifest, passing the tag to the UI's
-build as `EXPLORER_VERSION` for the footer. The arm64 builds run without credentials and hand
-their images over as run artifacts, which only the publishing jobs push.
+gives `ghcr.io/sig-net/explorer:v1.2.0-rc.1` (the UI, on GitHub Packages) and
+`europe-west1-docker.pkg.dev/near-cs-dev/explorer/explorer-backend:v1.2.0-rc.1` (the backend, on
+Google Artifact Registry), each also tagged with the commit hash and, for every publish, `latest`.
+A stable tag (`v1.2.0`) must point at a commit on `main`, while `-rc` tags may come from any
+branch. The workflow builds linux/amd64 and linux/arm64 on native runners and combines them into
+one multi-architecture manifest, passing the tag to the UI's build as `EXPLORER_VERSION` for the
+footer. The arm64 builds run without credentials and hand their images over as run artifacts,
+which only the publishing jobs push.
+
+The publishing jobs run in the `deploy` environment of the repository. The backend's job pushes
+with a Google service account key, which the environment holds as the secret
+`GOOGLE_CREDENTIALS`: the key of an account that may write to the `explorer` repository of
+Artifact Registry in `near-cs-dev`.
 
 ## GitHub Pages
 

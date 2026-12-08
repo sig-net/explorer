@@ -1,16 +1,19 @@
-# Publishes the explorer's two images to GitHub Packages on release tags:
+# Publishes the explorer's two images on release tags:
 #   git tag v1.2.0-rc.1 && git push origin v1.2.0-rc.1
-#   -> ghcr.io/sig-net/explorer:v1.2.0-rc.1          the UI (packages/ui/Dockerfile)
-#   -> ghcr.io/sig-net/explorer-backend:v1.2.0-rc.1  the backend (packages/backend/Dockerfile)
+#   -> ghcr.io/sig-net/explorer:v1.2.0-rc.1  the UI (packages/ui/Dockerfile), on GitHub Packages
+#   -> europe-west1-docker.pkg.dev/near-cs-dev/explorer/explorer-backend:v1.2.0-rc.1
+#      the backend (packages/backend/Dockerfile), on Google Artifact Registry
 # Stable tags (v1.2.0) must point at a commit on main, while -rc tags may come from any branch.
 # The UI's image keeps the name its consumers pull, which carries no `-ui`.
 #
-# Each image is published by its own pair of jobs. `publish` builds linux/amd64 natively and
-# pushes with this run's token, while `build-arm64` builds linux/arm64 on its native runner in
-# parallel without credentials and hands the image over as a run artifact. `publish` then pushes
-# both architectures under `<tag>-linux-<arch>` and combines them into the multi-architecture
-# manifest `<tag>`, also tagged `latest` and with the tagged commit's full hash. Both images read
-# their configuration from their runtime environment, so they carry none.
+# Each image is published by its own pair of jobs. `publish` runs in the `deploy` environment,
+# which holds the service-account key for Artifact Registry as GOOGLE_CREDENTIALS. It builds
+# linux/amd64 natively and pushes, the UI with this run's token and the backend with that key,
+# while `build-arm64` builds linux/arm64 on its native runner in parallel without credentials and
+# hands the image over as a run artifact. `publish` then pushes both architectures under
+# `<tag>-linux-<arch>` and combines them into the multi-architecture manifest `<tag>`, also tagged
+# `latest` and with the tagged commit's full hash. Both images read their configuration from
+# their runtime environment, so they carry none.
 # Layers are not cached between runs: a publish job must not consume a poisonable cache.
 
 name: docker-publish
@@ -28,9 +31,6 @@ permissions:
 concurrency:
   group: docker-publish-${{ github.ref }}
   cancel-in-progress: false
-
-env:
-  REGISTRY: ghcr.io
 
 jobs:
   verify-tag:
@@ -72,7 +72,7 @@ jobs:
             dockerfile: packages/ui/Dockerfile
             build-args: EXPLORER_VERSION=${{ github.ref_name }}
           - image: backend
-            name: ghcr.io/${{ github.repository }}-backend
+            name: europe-west1-docker.pkg.dev/near-cs-dev/explorer/explorer-backend
             dockerfile: packages/backend/Dockerfile
             build-args: ''
     env:
@@ -104,6 +104,7 @@ jobs:
     needs: verify-tag
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    environment: deploy
     strategy:
       fail-fast: false
       matrix:
@@ -113,14 +114,14 @@ jobs:
             dockerfile: packages/ui/Dockerfile
             build-args: EXPLORER_VERSION=${{ github.ref_name }}
           - image: backend
-            name: ghcr.io/${{ github.repository }}-backend
+            name: europe-west1-docker.pkg.dev/near-cs-dev/explorer/explorer-backend
             dockerfile: packages/backend/Dockerfile
             build-args: ''
     env:
       IMAGE: ${{ matrix.name }}
     permissions:
       contents: read
-      # Pushes the image to this repository's packages.
+      # Pushes the UI's image to this repository's packages.
       packages: write
       # Polls this run's jobs for the arm64 build and downloads its artifact.
       actions: read
@@ -129,11 +130,20 @@ jobs:
         with:
           persist-credentials: false
       - uses: docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e # v4.3.0
-      - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+      - name: Log in to GitHub Packages
+        if: ${{ matrix.image == 'ui' }}
+        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
         with:
-          registry: ${{ env.REGISTRY }}
+          registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Log in to Google Artifact Registry
+        if: ${{ matrix.image == 'backend' }}
+        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        with:
+          registry: europe-west1-docker.pkg.dev
+          username: _json_key
+          password: ${{ secrets.GOOGLE_CREDENTIALS }}
       - name: Build and push the linux/amd64 image
         uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
         with:

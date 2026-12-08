@@ -264,8 +264,9 @@ again changes nothing.
 
 ## Deploying to Kubernetes
 
-The repository delivers the image, `ghcr.io/sig-net/explorer-backend`, and no manifests. A
-deployment provides:
+The repository delivers the image,
+`europe-west1-docker.pkg.dev/near-cs-dev/explorer/explorer-backend`, and no manifests. A deployment
+provides:
 
 - Optionally an init container that runs `node packages/backend/src/main.ts migrate` in the same
   image with the same variables, so that a failed migration shows as a failed init container.
