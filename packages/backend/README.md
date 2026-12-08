@@ -212,7 +212,7 @@ yarn db:up
 yarn dev:backend
 ```
 
-`yarn db:up` starts PostgreSQL 17 from `packages/backend/compose.yaml` on `127.0.0.1`, on the port
+`yarn db:up` starts PostgreSQL 18 from `packages/backend/compose.yaml` on `127.0.0.1`, on the port
 `EXPLORER_POSTGRES_PORT` (default 5432), with the user, password and database all `explorer`.
 `yarn dev:backend` reads `packages/backend/.env.local`. `yarn db:down` stops PostgreSQL and keeps
 its data in a Docker volume. Docker Compose names the project after the folder, `backend`, so two
@@ -224,7 +224,7 @@ checkouts on one machine share that database unless one sets `COMPOSE_PROJECT_NA
 EXPLORER_TEST_DATABASE_URL=postgres://explorer:explorer@127.0.0.1:5432/explorer yarn workspace @sig-net/explorer-backend test
 ```
 
-The tests that touch the database need a PostgreSQL 17 server named by `EXPLORER_TEST_DATABASE_URL`,
+The tests that touch the database need a PostgreSQL 18 server named by `EXPLORER_TEST_DATABASE_URL`,
 where they may create databases: `yarn db:up` gives one. Each test file makes a database of its own
 and drops it at the end. With the variable unset, those tests fail, they never skip.
 
@@ -279,7 +279,7 @@ provides:
 - A liveness probe on `GET /healthz` and a readiness probe on `GET /readyz`, both on port 8080.
 - The default termination grace period of 30 seconds or more: the backend needs about 8 seconds to
   stop.
-- A PostgreSQL 17 database the backend's user can create schemas in, and where the backend may
+- A PostgreSQL 18 database the backend's user can create schemas in, and where the backend may
   create the `pg_trgm` extension (`CREATE EXTENSION IF NOT EXISTS pg_trgm`), which the search
   indexes use. A user that cannot create it needs the extension created beforehand by one that
   can.

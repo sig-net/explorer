@@ -51,7 +51,7 @@ yarn workspace @sig-net/explorer-ui playwright install chromium
 | ------------------- | ------------------------------------------------------------------------ |
 | `yarn dev:ui`       | Start the UI's dev server with hot module replacement                    |
 | `yarn dev:backend`  | Start the backend with `packages/backend/.env.local`                     |
-| `yarn db:up`        | Start a local PostgreSQL 17 for the backend and wait until it is healthy |
+| `yarn db:up`        | Start a local PostgreSQL 18 for the backend and wait until it is healthy |
 | `yarn db:down`      | Stop the local PostgreSQL, keeping its data                              |
 | `yarn build`        | Type-check the UI and emit its production build to `packages/ui/dist`    |
 | `yarn preview`      | Serve the UI's production build locally                                  |
@@ -114,7 +114,7 @@ the UI reads in [packages/ui/README.md](packages/ui/README.md).
 
 ## Tests
 
-The backend's tests that touch the database need a PostgreSQL 17 named by
+The backend's tests that touch the database need a PostgreSQL 18 named by
 `EXPLORER_TEST_DATABASE_URL`, and fail without it. With `yarn db:up` running:
 
 ```bash

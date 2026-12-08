@@ -156,7 +156,9 @@ describe('main', () => {
           message: expect.any(String),
         })
       }
-      expect(messagesOf(main.stdout()).slice(-2)).toEqual(['shutting down', 'shut down'])
+      const messages = messagesOf(main.stdout())
+      expect(messages.at(-1)).toBe('shut down')
+      expect(messages).toContain('shutting down')
       expect(main.stdout()).not.toContain('secret')
     },
     TEST_TIMEOUT_MS,

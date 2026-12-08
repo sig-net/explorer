@@ -26,7 +26,7 @@ export async function createTestDatabase(): Promise<TestDatabase> {
   const serverUrl = process.env['EXPLORER_TEST_DATABASE_URL']
   if (serverUrl === undefined || serverUrl === '') {
     throw new Error(
-      'EXPLORER_TEST_DATABASE_URL is unset: the database tests need a PostgreSQL 17 server',
+      'EXPLORER_TEST_DATABASE_URL is unset: the database tests need a PostgreSQL 18 server',
     )
   }
   const name = `explorer_test_${randomBytes(8).toString('hex')}`

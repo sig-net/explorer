@@ -74,7 +74,7 @@ jobs:
         run: |
           docker run --detach --name postgres --network host \
             --env POSTGRES_USER=explorer --env POSTGRES_PASSWORD=explorer --env POSTGRES_DB=explorer \
-            postgres:17
+            postgres:18
           for _ in $(seq 60); do
             docker exec postgres pg_isready --username explorer --dbname explorer && exit 0
             sleep 1
