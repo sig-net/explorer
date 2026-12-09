@@ -396,6 +396,19 @@ describe('the client over the routes', () => {
     expect(await codeOf(unreachable.networks())).toBe('unavailable')
   })
 
+  it('the client drops every trailing slash of its base url', async () => {
+    const requested: string[] = []
+    const slashed = createExplorerApiClient({
+      baseUrl: 'http://explorer.test///',
+      fetch: (url) => {
+        requested.push(url)
+        return Promise.resolve(app.request(url))
+      },
+    })
+    await slashed.networks()
+    expect(requested).toEqual(['http://explorer.test/v1/networks'])
+  })
+
   it('the source url carries no query string', async () => {
     const seeded = explorerSeed.networks.map((network) => network.config.sourceUrl)
     expect(seeded.some((url) => url.includes('?project_id=seed-token'))).toBe(true)

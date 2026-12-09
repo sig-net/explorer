@@ -27,7 +27,7 @@ import {
  * not the contract's.
  */
 export function createExplorerApiClient(options: ExplorerApiClientOptions): ExplorerService {
-  const base = options.baseUrl.replace(/\/+$/, '')
+  const base = withoutTrailingSlashes(options.baseUrl)
   const fetchUrl: ExplorerApiFetch = options.fetch ?? ((url) => fetch(url))
 
   async function get<TWire>(path: string, schema: z.ZodType<TWire>): Promise<TWire> {
@@ -109,3 +109,9 @@ export interface ExplorerApiClientOptions {
 
 /** The part of `fetch` the client uses: a GET of an absolute URL. */
 export type ExplorerApiFetch = (url: string) => Promise<Response>
+
+function withoutTrailingSlashes(url: string): string {
+  let end = url.length
+  while (end > 0 && url[end - 1] === '/') end -= 1
+  return url.slice(0, end)
+}
