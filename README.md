@@ -166,9 +166,7 @@ Artifact Registry in `near-cs-dev`.
 
 ## GitHub Pages
 
-The `pages-deploy` workflow fails as committed. This section says what it does once the changes
-under [Corrections the pages-deploy workflow needs](#corrections-the-pages-deploy-workflow-needs)
-are made. It builds the UI and deploys it to GitHub Pages, at
+The `pages-deploy` workflow builds the UI and deploys it to GitHub Pages, at
 <https://sig-net.github.io/explorer/>. There is one environment, so the release flow is short:
 merge `dev` into `main`, tag the commit on `main` as `vX.Y.Z`, and push the tag. The workflow runs
 for that tag form alone, and it fails before building anything when the tagged commit is not on
@@ -180,19 +178,6 @@ the app. [packages/ui/README.md](packages/ui/README.md) explains both. The deplo
 `github-pages` environment, whose deployment rules must allow release tags (a tag rule
 `v[0-9]*.[0-9]*.[0-9]*`). Under Settings, Pages, the source is "GitHub Actions".
 
-Vite inlines `VITE_` values at build time, and the site reaches its backend only when the build
-sets `VITE_EXPLORER_API_URL`. The backend must then list `https://sig-net.github.io` in its
-`EXPLORER_CORS_ORIGINS`.
-
-## Corrections the pages-deploy workflow needs
-
-The UI builds into `packages/ui/dist`. The `pages-deploy` workflow reads `dist` at the repository
-root, where none exists.
-
-In `.github/workflows/pages-deploy.yml`:
-
-- Line 81: `cp dist/index.html dist/404.html` becomes
-  `cp packages/ui/dist/index.html packages/ui/dist/404.html`.
-- Line 84: `path: dist` becomes `path: packages/ui/dist`.
-- Lines 74 to 78, the `env` of the build step: add `VITE_EXPLORER_API_URL`, set to the public URL
-  of the backend. A build without it produces a site that reaches no backend.
+Vite inlines `VITE_` values at build time, and the workflow sets `VITE_EXPLORER_API_URL` to
+`https://explorer-api.sig.network`, the backend on the dev cluster. That backend lists
+`https://sig-net.github.io` in its `EXPLORER_CORS_ORIGINS`.
