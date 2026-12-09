@@ -159,7 +159,7 @@ one multi-architecture manifest, passing the tag to the UI's build as `EXPLORER_
 footer. The arm64 builds run without credentials and hand their images over as run artifacts,
 which only the publishing jobs push.
 
-The publishing jobs run in the `deploy` environment of the repository. The backend's job pushes
+The publishing jobs run in the `deploy-backend` environment of the repository. The backend's job pushes
 with a Google service account key, which the environment holds as the secret
 `GOOGLE_CREDENTIALS`: the key of an account that may write to the `explorer` repository of
 Artifact Registry in `near-cs-dev`.

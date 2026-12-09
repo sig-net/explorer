@@ -6,8 +6,8 @@
 # Stable tags (v1.2.0) must point at a commit on main, while -rc tags may come from any branch.
 # The UI's image keeps the name its consumers pull, which carries no `-ui`.
 #
-# Each image is published by its own pair of jobs. `publish` runs in the `deploy` environment,
-# which holds the service-account key for Artifact Registry as GOOGLE_CREDENTIALS. It builds
+# Each image is published by its own pair of jobs. `publish` runs in the `deploy-backend`
+# environment, which holds the service-account key for Artifact Registry as GOOGLE_CREDENTIALS. It builds
 # linux/amd64 natively and pushes, the UI with this run's token and the backend with that key,
 # while `build-arm64` builds linux/arm64 on its native runner in parallel without credentials and
 # hands the image over as a run artifact. `publish` then pushes both architectures under
@@ -104,7 +104,7 @@ jobs:
     needs: verify-tag
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    environment: deploy
+    environment: deploy-backend
     strategy:
       fail-fast: false
       matrix:
