@@ -1,4 +1,5 @@
 import { decodeRequestCell } from '@sig-net/explorer-api'
+import { LOCAL_TRON_REQUEST_ID } from '@sig-net/explorer-api/testing'
 import {
   calculateRequestId,
   hexToBytes,
@@ -9,19 +10,19 @@ import {
 import { describe, expect, it } from 'vitest'
 
 import { requestCellInContractState } from './request-cell-in-contract-state.ts'
-import { LOCAL_TRON_VAULT_STATE_AFTER_SIGN_BIDIRECTIONAL_HEX } from './sign-bidirectional-transaction-inspection.fixture.ts'
+import {
+  LOCAL_TRON_VAULT_REQUESTS_PATH,
+  LOCAL_TRON_VAULT_STATE_AFTER_SIGN_BIDIRECTIONAL_HEX,
+} from './sign-bidirectional-transaction-inspection.fixture.ts'
 
-const LOCAL_TRON_REQUEST_ID = parseRequestIdHex(
-  'da356e0369cc1ce0bfc9c5e79fa155bd642cd7034b1e32ad2b9d35e3eae42e00',
-)
-const LOCAL_TRON_REQUESTS_PATH = [2, 0]
+const LOCAL_TRON_REQUEST_ID_HEX = parseRequestIdHex(LOCAL_TRON_REQUEST_ID)
 
 describe('requestCellInContractState', () => {
   it('finds the Tron request record the vault holds under its id', () => {
     const cell = requestCellInContractState(
       LOCAL_TRON_VAULT_STATE_AFTER_SIGN_BIDIRECTIONAL_HEX,
-      LOCAL_TRON_REQUESTS_PATH,
-      LOCAL_TRON_REQUEST_ID,
+      LOCAL_TRON_VAULT_REQUESTS_PATH,
+      LOCAL_TRON_REQUEST_ID_HEX,
     )
     if (cell === null) {
       throw new Error('the state holds no cell under the request id')
@@ -31,14 +32,14 @@ describe('requestCellInContractState', () => {
       'the cell read from the state',
     )
     expect(isTronRequest(record)).toBe(true)
-    expect(requestIdHex(calculateRequestId(record))).toBe(LOCAL_TRON_REQUEST_ID)
+    expect(requestIdHex(calculateRequestId(record))).toBe(LOCAL_TRON_REQUEST_ID_HEX)
   })
 
   it('answers null under an id the map does not hold', () => {
     expect(
       requestCellInContractState(
         LOCAL_TRON_VAULT_STATE_AFTER_SIGN_BIDIRECTIONAL_HEX,
-        LOCAL_TRON_REQUESTS_PATH,
+        LOCAL_TRON_VAULT_REQUESTS_PATH,
         parseRequestIdHex('a1'.repeat(32)),
       ),
     ).toBeNull()
@@ -46,7 +47,11 @@ describe('requestCellInContractState', () => {
 
   it('throws on bytes that are no contract state', () => {
     expect(() =>
-      requestCellInContractState('deadbeef', LOCAL_TRON_REQUESTS_PATH, LOCAL_TRON_REQUEST_ID),
+      requestCellInContractState(
+        'deadbeef',
+        LOCAL_TRON_VAULT_REQUESTS_PATH,
+        LOCAL_TRON_REQUEST_ID_HEX,
+      ),
     ).toThrow('Unable to deserialize ContractState')
   })
 
@@ -55,14 +60,14 @@ describe('requestCellInContractState', () => {
       requestCellInContractState(
         LOCAL_TRON_VAULT_STATE_AFTER_SIGN_BIDIRECTIONAL_HEX,
         [2],
-        LOCAL_TRON_REQUEST_ID,
+        LOCAL_TRON_REQUEST_ID_HEX,
       ),
     ).toThrow('the contract state holds no map at [2]')
     expect(() =>
       requestCellInContractState(
         LOCAL_TRON_VAULT_STATE_AFTER_SIGN_BIDIRECTIONAL_HEX,
         [2, 99],
-        LOCAL_TRON_REQUEST_ID,
+        LOCAL_TRON_REQUEST_ID_HEX,
       ),
     ).toThrow('out of range')
   })
@@ -73,7 +78,7 @@ describe('requestCellInContractState', () => {
       requestCellInContractState(
         LOCAL_TRON_VAULT_STATE_AFTER_SIGN_BIDIRECTIONAL_HEX,
         [2, 1],
-        LOCAL_TRON_REQUEST_ID,
+        LOCAL_TRON_REQUEST_ID_HEX,
       ),
     ).toThrow('the request record in the contract state ends before txParamType')
   })

@@ -226,6 +226,53 @@ describe('main', () => {
   )
 
   it(
+    'reinspect-network migrates the network, inspects its stored transactions and exits 0',
+    async () => {
+      const main = runMain(
+        await freePort(),
+        {
+          EXPLORER_DATABASE_URL: database.url,
+          EXPLORER_MIDNIGHT_UNDEPLOYED_INDEXER_URL: 'http://127.0.0.1:1/api/v4/graphql?key=secret',
+        },
+        ['reinspect-network', 'undeployed'],
+      )
+
+      expect(await main.exit).toBe(0)
+      expect(main.stdout()).toBe(
+        'reinspected the schema midnight_undeployed: 0 transactions inspected, 0 changed, 0 notifications left with a null cell\n',
+      )
+      const { rows } = await sql<{ name: string }>`
+        SELECT table_name AS name FROM information_schema.tables
+        WHERE table_schema = 'midnight_undeployed' AND table_name = 'transactions'
+      `.execute(database.db)
+      expect(rows).toHaveLength(1)
+    },
+    TEST_TIMEOUT_MS,
+  )
+
+  it(
+    'reinspect-network of a network the configuration does not name exits 1 with nothing opened',
+    async () => {
+      const databasePort = await freePort()
+      const main = runMain(
+        await freePort(),
+        {
+          EXPLORER_DATABASE_URL: `postgres://explorer:secret@127.0.0.1:${String(databasePort)}/explorer`,
+          EXPLORER_MIDNIGHT_UNDEPLOYED_INDEXER_URL: 'http://127.0.0.1:1/api/v4/graphql',
+        },
+        ['reinspect-network', 'preprod'],
+      )
+
+      expect(await main.exit).toBe(1)
+      expect(main.stderr()).toBe(
+        '"preprod" is not a configured network: the configured networks are undeployed\n',
+      )
+      expect(main.stdout()).toBe('')
+    },
+    TEST_TIMEOUT_MS,
+  )
+
+  it(
     'an unknown command prints the usage and exits 1',
     async () => {
       const main = runMain(await freePort(), {}, ['migrate', 'undeployed'])

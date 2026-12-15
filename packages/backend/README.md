@@ -181,6 +181,24 @@ It drops the network's schema with everything in it, migrates it again and print
 again from its start block at its next cycle, with no restart. A network the configuration does not
 name exits 1 and drops nothing.
 
+### Inspecting stored transactions again
+
+A backend that learns to read more of a transaction (a new kind of request, a fixed decoder)
+repairs what it stored before with its reinspect command, run like the wipe:
+
+```bash
+node packages/backend/src/main.ts reinspect-network preprod
+```
+
+It inspects again, oldest first, each stored transaction of the network that holds raw bytes,
+reads the caller's state from the indexer for a notification whose transaction holds no request
+cell, and rewrites the transaction's inspection and the destination and counts of its requests. A
+request cell already stored is kept when the new inspection finds none. It prints
+`reinspected the schema midnight_preprod: <n> transactions inspected, <n> changed, <n> notifications
+left with a null cell` and exits 0. It is safe beside a running backend, and a second run changes
+nothing. When the indexer fails it exits 1, the transactions already rewritten stay so, and the
+command is run again. A network the configuration does not name exits 1 and changes nothing.
+
 ## Logs
 
 The backend logs one JSON object a line on stdout, with `time`, `level` (`info` or `error`),
