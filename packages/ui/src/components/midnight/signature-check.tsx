@@ -8,7 +8,7 @@ import { CopyableHex } from '@/components/copyable-hex'
 import { ExternalLinkButton } from '@/components/external-link-button'
 import { EvmTransactionStatus } from '@/components/midnight/evm-transaction-status'
 import { etherscanTransactionUrl } from '@/lib/midnight/evm-block-explorer'
-import { checkSignature } from '@/lib/midnight/signature-check'
+import { checkEvmSignature } from '@/lib/midnight/evm-signature-check'
 import { truncateMiddle } from '@/lib/format'
 
 function NotificationSignatureCheck({
@@ -39,7 +39,7 @@ function NotificationSignatureCheck({
       </span>
     )
   }
-  const check = checkSignature(config.mpcRootPublicKey, request, response)
+  const check = checkEvmSignature(config.mpcRootPublicKey, request, response)
   if (check.status === 'no-root-key') {
     return (
       <span className="text-muted-foreground">

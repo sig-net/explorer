@@ -6,6 +6,8 @@ import {
   type SignBidirectionalEvent,
 } from '@sig-net/midnight'
 
+import type { RequestSigningKey } from '@/lib/midnight/request-signing-key'
+
 /** A request at key version 2 whose transaction targets Sepolia. */
 export const SIGNED_REQUEST: SignBidirectionalEvent = {
   keyVersion: 2n,
@@ -50,10 +52,11 @@ export const SIGNED_REQUEST_MPC_ROOT_KEY =
 export const SIGNED_REQUEST_ID = calculateRequestId(SIGNED_REQUEST)
 
 /** The key {@link SIGNED_REQUEST_MPC_ROOT_KEY} derives for {@link SIGNED_REQUEST}. */
-export const SIGNED_REQUEST_SIGNING_KEY = {
+export const SIGNED_REQUEST_SIGNING_KEY: RequestSigningKey = {
   publicKey:
     '0x0411bd4a9192afe82412b7013208d153d7809942b881f763dd3a210a880c91233d564c8d53bac2c5123be46ca17d057165883148d4a318caf431d3a1f08d500c7a',
   evmAddress: '0x18FCF77C73C0D245B1D8912d45548cBD21026A86',
+  tronAddress: null,
 }
 
 /** The hash {@link SIGNED_REQUEST}'s transaction has once signed with {@link SIGNED_REQUEST_MPC_RESPONSE}. */

@@ -1,5 +1,11 @@
-import { bytesToHex, EvmTraceOutputKind, OutputKind } from '@sig-net/midnight'
-import { expect, test } from 'vitest'
+import {
+  LOCAL_MPC_SECP256K1_PUBLIC_KEY_HEX as LOCAL_ROOT_KEY,
+  LOCAL_TRON_OUTPUT_CACHE_OBJECT_HEX,
+  LOCAL_TRON_SOLIDIFIED_RECEIPT_BODY,
+  LOCAL_TRON_TRANSACTION_ID,
+} from '@sig-net/explorer-api/testing'
+import { bytesToHex, EvmTraceOutputKind, hexToBytes, OutputKind } from '@sig-net/midnight'
+import { expect, test, vi } from 'vitest'
 
 import { type AttestedExecution, checkAttestation, checkAttestedOutput } from './attestation-check'
 import {
@@ -11,6 +17,12 @@ import {
   FOREIGN_KEY_ATTESTATION,
 } from './respond-bidirectional-event.fixture'
 import { SIGNED_REQUEST as REQUEST } from './sign-bidirectional-event.fixture'
+import { loadTronTransactionOutput, type TronTransactionOutput } from './tron-transaction-output'
+import {
+  LOCAL_TRON_ATTESTATION,
+  LOCAL_TRON_CALLER_ADDRESS,
+  LOCAL_TRON_REQUEST,
+} from './tron-sign-bidirectional-event.fixture'
 
 const CALLER = bytesToHex(REQUEST.sender.bytes)
 
@@ -19,7 +31,7 @@ const FALSE_WORD = `0x${'0'.repeat(64)}`
 
 function traced(returnData: string): AttestedExecution {
   return {
-    status: 'traced',
+    status: 'evm-traced',
     request: REQUEST,
     transactionOutput: { status: 'read', trace: { kind: EvmTraceOutputKind.Output, returnData } },
   }
@@ -104,7 +116,7 @@ test('a trace that yields another output, no output or no respond output is a mi
   })
   expect(
     checkAttestedOutput(EXECUTED_ATTESTATION, {
-      status: 'traced',
+      status: 'evm-traced',
       request: REQUEST,
       transactionOutput: { status: 'unreadable', reason: 'the call reverted' },
     }),
@@ -115,4 +127,69 @@ test('with no output obtained the check is unavailable, with the reason', () => 
   expect(
     checkAttestedOutput(EXECUTED_ATTESTATION, { status: 'unavailable', reason: 'gated' }),
   ).toEqual({ status: 'unavailable', reason: 'gated' })
+})
+
+function fromTronReceipt(transactionOutput: TronTransactionOutput): AttestedExecution {
+  return { status: 'tron-receipt', request: LOCAL_TRON_REQUEST, transactionOutput }
+}
+
+/** The output the stack's receipt yields, read through a Tron node that answers with it. */
+async function localTronReceiptOutput(): Promise<TronTransactionOutput> {
+  vi.stubGlobal('fetch', () => Promise.resolve(new Response(LOCAL_TRON_SOLIDIFIED_RECEIPT_BODY)))
+  try {
+    return await loadTronTransactionOutput('https://tron.example', LOCAL_TRON_TRANSACTION_ID)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+}
+
+test('the stack`s Tron attestation is by its response key, over an executed output', () => {
+  expect(
+    checkAttestation(LOCAL_ROOT_KEY, LOCAL_TRON_CALLER_ADDRESS, LOCAL_TRON_ATTESTATION),
+  ).toMatchObject({ status: 'valid', outputKind: OutputKind.executed })
+})
+
+test('the Tron receipt`s return data is the attested output, read from the tron-node', async () => {
+  const execution = fromTronReceipt(await localTronReceiptOutput())
+  expect(checkAttestedOutput(LOCAL_TRON_ATTESTATION, execution)).toEqual({
+    status: 'attested',
+    source: 'tron-node',
+    decodedOutput: { success: false },
+    serializedOutput: new Uint8Array([0]),
+  })
+})
+
+test('the stack`s cached Tron output is the attested output', () => {
+  expect(
+    checkAttestedOutput(
+      LOCAL_TRON_ATTESTATION,
+      cached(hexToBytes(LOCAL_TRON_OUTPUT_CACHE_OBJECT_HEX)),
+    ),
+  ).toMatchObject({ status: 'attested', source: 'mpc-cache' })
+})
+
+test('a Tron receipt that yields another output or none is a mismatch from the tron-node', () => {
+  expect(
+    checkAttestedOutput(
+      LOCAL_TRON_ATTESTATION,
+      fromTronReceipt({
+        status: 'read',
+        trace: { kind: EvmTraceOutputKind.Output, returnData: hexToBytes(TRUE_WORD) },
+      }),
+    ),
+  ).toEqual({
+    status: 'mismatch',
+    source: 'tron-node',
+    reason: 'the receipt yields an output of another hash',
+  })
+  expect(
+    checkAttestedOutput(
+      LOCAL_TRON_ATTESTATION,
+      fromTronReceipt({ status: 'unreadable', reason: 'the call reverted (REVERT)' }),
+    ),
+  ).toEqual({
+    status: 'mismatch',
+    source: 'tron-node',
+    reason: 'the receipt yields no output: the call reverted (REVERT)',
+  })
 })

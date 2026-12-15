@@ -54,6 +54,25 @@ test('a valid executed attestation shows its verdict, bytes, source and decoded 
   expect(text).toContain('Output Source:a trace of the transaction on the EVM node')
 })
 
+test('an output read from a Tron receipt names the Tron node as its source', async () => {
+  const screen = await renderCheck({
+    status: 'valid',
+    responseKey: RESPONSE_KEY,
+    outputKind: OutputKind.executed,
+    blockHeight: 44n,
+    output: {
+      status: 'attested',
+      source: 'tron-node',
+      decodedOutput: { success: false },
+      serializedOutput: new Uint8Array([0]),
+    },
+  })
+  await expect.element(screen.getByText('00', { exact: true })).toBeVisible()
+  expect(screen.container.textContent).toContain(
+    'Output Source:the solidified receipt of the transaction on the Tron node',
+  )
+})
+
 test.for([
   [
     OutputKind.failed,
