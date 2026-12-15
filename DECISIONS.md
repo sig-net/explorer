@@ -51,6 +51,23 @@ transaction could get wrong. The service's tests hold each count under 500 ms at
 This would change if those counts grew past what a page can afford, at which point a totals row
 maintained by the ingest becomes worth its risk.
 
+Each `requests` row carries `destination`, the chain its request targets (`evm`, `tron` or null),
+which the destination filter of the list reads and which an index on `(destination,
+first_event_id)` serves. One SQL function of each network's schema, `request_destination`, made by
+the migration `0002_request_destination.sql`, holds the rule: the tag atom of the request cell of
+the first sign bidirectional event, by event id, whose stored inspection entry holds a cell, `evm`
+for an empty atom, `tron` for `01`, and null for anything else. The ingest writes the column with it
+in the statement that writes the row, and the migration fills the rows stored before it with it.
+
+Why a database function: the migration that fills the stored rows can only run SQL, and a second
+copy of the rule in application code would drift from the first. Why the rule reads the tag, never
+the decoded record: the ingest stores a cell only after the decoder accepts it, so the tag and the
+decoded record agree on every stored cell. Why a column: the list is paged by the database, so a
+filter that is not a column would filter one page.
+
+This would change if the ingest stored cells the decoder refuses, at which point the rule would
+name a destination for a request whose record the API serves as a failed inspection.
+
 ## The processed block moves in the transaction that stores its data
 
 Each network has one `ingest_state` row whose cursor says that every event up to block N is

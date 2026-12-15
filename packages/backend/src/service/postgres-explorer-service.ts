@@ -6,7 +6,6 @@ import {
   type InspectedSignBidirectionalLifecycle,
   type LifecyclePage,
   type LifecyclesQuery,
-  lifecycleDestinationOf,
   lifecycleFromWire,
   lifecycleWireSchema,
   type ResolvedLifecyclesQuery,
@@ -147,9 +146,9 @@ async function readLifecyclePage(
   if (viewRows.length !== page.length) {
     throw new Error('the lifecycle view lost a request the page chose')
   }
-  const totals = await countRequests(transaction, { fragment: '', excludeCallers: [] })
+  const totals = await countRequests(transaction, NO_FILTER)
   const matchingCounts =
-    query.fragment === '' && query.excludeCallers.length === 0
+    query.fragment === '' && query.excludeCallers.length === 0 && query.destination === null
       ? totals
       : await countRequests(transaction, query)
   const { totalEvents } = await transaction
@@ -166,7 +165,9 @@ async function readLifecyclePage(
   }
 }
 
-type RequestsFilter = Pick<ResolvedLifecyclesQuery, 'fragment' | 'excludeCallers'>
+type RequestsFilter = Pick<ResolvedLifecyclesQuery, 'fragment' | 'excludeCallers' | 'destination'>
+
+const NO_FILTER: RequestsFilter = { fragment: '', excludeCallers: [], destination: null }
 
 /** The requests that match `filter` and the events they group, by the count columns. */
 async function countRequests(
@@ -235,23 +236,23 @@ function matching(
       ),
     )
   }
+  if (filter.destination !== null) {
+    conditions.push(eb('requests.destination', '=', filter.destination))
+  }
   return eb.and(conditions)
 }
 
-/** The lifecycle of `row`, its destination read from its stored inspections. */
 function lifecycleOfRow(row: Selectable<LifecycleView>): InspectedSignBidirectionalLifecycle {
   const wire = lifecycleWireSchema.parse({
     requestId: row.request_id,
     firstEventId: row.first_event_id,
-    destination: null,
+    destination: row.destination,
     events: row.events,
   })
-  let lifecycle: InspectedSignBidirectionalLifecycle
   try {
-    lifecycle = lifecycleFromWire(wire)
+    return lifecycleFromWire(wire)
   } catch (error) {
     // invalid_response is the client's code: a store that holds no lifecycle is the server's fault.
     throw new Error(`the store holds no lifecycle of request ${row.request_id}`, { cause: error })
   }
-  return { ...lifecycle, destination: lifecycleDestinationOf(lifecycle.signBidirectionalEvents) }
 }

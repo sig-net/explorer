@@ -157,7 +157,7 @@ describe('the wire', () => {
     }
     const received = overTheWire(truncated)
     expect(received.signBidirectionalEvents.map((event) => event.inspection)).toEqual([
-      { failed: expect.stringContaining('the request record in the transcript') },
+      { failed: expect.stringContaining('the notified request record') },
     ])
     expect(received.signatureRespondedEvents).toHaveLength(1)
   })

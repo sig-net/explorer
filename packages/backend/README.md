@@ -88,14 +88,16 @@ The lifecycles route takes five query parameters, each optional:
   search and matches every lifecycle.
 - `excludeCallers`: a comma separated list of caller contract addresses whose lifecycles are left
   out. A lifecycle that names no caller is always kept.
-- `destination`: `evm` or `tron`, and any other value answers 400 `invalid_request`. The backend
-  checks the value and does not narrow the page by it.
+- `destination`: `evm` or `tron`, and any other value answers 400 `invalid_request`. It keeps the
+  lifecycles of that destination and narrows the page and the matching counts, never the totals. A
+  lifecycle with no destination matches neither value.
 - `limit`: the page size, 50 by default, at most 200.
 - `before`: the `nextBefore` of the previous page, to read the page after it. `nextBefore` is null
   on the page that holds the oldest match.
 
 Each lifecycle carries `destination`, the chain its request targets (`evm` or `tron`), read from
-the first notification whose inspection holds a request record, or null when none does.
+the tag of the request record held by the first notification whose stored inspection holds one, or
+null when none does or the tag is neither.
 
 A failure answers `{"error":{"code":"...","message":"..."}}`: 404 `unknown_network` for a network
 the backend does not serve, 404 `not_found` for any other path, 400 `invalid_request` for a query
@@ -116,8 +118,8 @@ cycle of a network's loop:
    `EXPLORER_TIP_MARGIN_BLOCKS` to the indexer's tip.
 3. Fetches the raw transaction behind each request notification and reads in it the call chains and
    the request record.
-4. In one database transaction, stores the events and transactions and moves the processed block to
-   the end of the range.
+4. In one database transaction, stores the events and transactions, writes the row of each request
+   they name, its destination included, and moves the processed block to the end of the range.
 
 The processed block moves only in the transaction that stores its data, and only when it still holds
 the value the cycle started from. A cycle that fails at any point stores nothing, so the next one
@@ -267,6 +269,10 @@ node packages/backend/src/main.ts migrate
 It reads the same configuration as the server, prints `migrated the schemas midnight_preprod` with
 every schema it migrated, and exits 0. A migration that fails exits 1 with the reason. Running it
 again changes nothing.
+
+The migration `0002_request_destination.sql` adds the destination of each request to the stored
+rows, computed from the inspections already stored, so the destination filter answers for every
+stored request from the first start that applies it.
 
 ## Deploying to Kubernetes
 

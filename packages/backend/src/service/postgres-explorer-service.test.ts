@@ -6,6 +6,7 @@ import {
   type ExplorerService,
   type LifecyclePage,
   type LifecyclesQuery,
+  REQUEST_DESTINATIONS,
 } from '@sig-net/explorer-api'
 import {
   createInMemoryExplorerService,
@@ -95,7 +96,7 @@ function requestIds(page: LifecyclePage): string[] {
 }
 
 describe('the query service over PostgreSQL', () => {
-  it('answers as the in-memory service for the shared seed', async () => {
+  it('answers as the in-memory service for the shared seed', { timeout: 120_000 }, async () => {
     const [preprodSeed] = explorerSeed.networks
     if (preprodSeed === undefined) {
       throw new Error('the shared seed has no preprod network')
@@ -154,25 +155,38 @@ describe('the query service over PostgreSQL', () => {
       [`0x${EXPLORER_SEED_CASES.failedInspectionCaller.toUpperCase()}`],
     ]
     for (const network of [PREPROD, PREVIEW]) {
-      for (const search of searches) {
-        for (const excludeCallers of exclusions) {
-          for (const limit of [1, 2, 3, undefined]) {
-            let before: number | undefined
-            for (let pageNumber = 0; pageNumber < 10; pageNumber++) {
-              const query: LifecyclesQuery = { search, excludeCallers, limit, before }
-              const page = await actual.lifecycles(network, query)
-              expect({ query, page }).toEqual({
-                query,
-                page: await expected.lifecycles(network, query),
-              })
-              if (page.nextBefore === null) {
-                break
+      for (const destination of [undefined, ...REQUEST_DESTINATIONS]) {
+        for (const search of searches) {
+          for (const excludeCallers of exclusions) {
+            for (const limit of [1, 2, 3, undefined]) {
+              let before: number | undefined
+              for (let pageNumber = 0; pageNumber < 10; pageNumber++) {
+                const query: LifecyclesQuery = {
+                  search,
+                  excludeCallers,
+                  limit,
+                  before,
+                  destination,
+                }
+                const page = await actual.lifecycles(network, query)
+                expect({ query, page }).toEqual({
+                  query,
+                  page: await expected.lifecycles(network, query),
+                })
+                if (page.nextBefore === null) {
+                  break
+                }
+                before = page.nextBefore
               }
-              before = page.nextBefore
             }
           }
         }
       }
+    }
+    for (const destination of REQUEST_DESTINATIONS) {
+      const page = await actual.lifecycles(PREPROD, { destination })
+      expect(page.matchingRequests).toBeGreaterThan(0)
+      expect(page.matchingRequests).toBeLessThan(page.totalRequests)
     }
   })
 
