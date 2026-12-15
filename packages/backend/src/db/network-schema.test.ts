@@ -344,7 +344,7 @@ describe('the lifecycle view', () => {
       }
       // The in-memory service keeps a cell that does not decode as a failed inspection, and the
       // view serves the cell as it is stored.
-      const wire = lifecycleToWire(lifecycle)
+      const { destination, ...wire } = lifecycleToWire(lifecycle)
       expect(served).toEqual({
         ...wire,
         events: wire.events.map((event) =>
@@ -356,7 +356,13 @@ describe('the lifecycle view', () => {
             : event,
         ),
       })
-      expect(lifecycleFromWire(lifecycleWireSchema.parse(served))).toEqual(lifecycle)
+      const parsed = lifecycleWireSchema.parse({
+        requestId: row.request_id,
+        firstEventId: row.first_event_id,
+        destination,
+        events: row.events,
+      })
+      expect(lifecycleFromWire(parsed)).toEqual(lifecycle)
     }
   })
 

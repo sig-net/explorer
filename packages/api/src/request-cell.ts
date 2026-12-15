@@ -2,10 +2,12 @@ import {
   type AnySignBidirectionalEvent,
   decodeEvmType2SignBidirectionalEvent,
   decodeTronTriggerSmartContractSignBidirectionalEvent,
+  isEvmRequest,
+  isTronRequest,
   TxParamType,
 } from '@sig-net/midnight'
 
-import type { RequestCell } from './service.ts'
+import type { InspectedSignBidirectionalEvent, RequestCell } from './service.ts'
 
 /**
  * Decodes a request record by its `txParamType` tag, with the decoder of that tag's
@@ -38,3 +40,34 @@ export function decodeRequestCell(cell: RequestCell, what: string): AnySignBidir
 
 /** The value atom of a request record that holds its `txParamType`, in every decomposition. */
 const TX_PARAM_TYPE_ATOM = 4
+
+/** The chains a request record can target, one per decomposition the explorer decodes. */
+export const REQUEST_DESTINATIONS = ['evm', 'tron'] as const
+
+export type RequestDestination = (typeof REQUEST_DESTINATIONS)[number]
+
+export function requestDestinationOf(request: AnySignBidirectionalEvent): RequestDestination {
+  if (isEvmRequest(request)) {
+    return 'evm'
+  }
+  if (isTronRequest(request)) {
+    return 'tron'
+  }
+  const unknown: never = request
+  throw new Error(`unsupported request record ${String(unknown)}`)
+}
+
+/**
+ * The destination of a lifecycle whose notifications are `signBidirectionalEvents`, by the rule
+ * `InspectedSignBidirectionalLifecycle.destination` states.
+ */
+export function lifecycleDestinationOf(
+  signBidirectionalEvents: readonly InspectedSignBidirectionalEvent[],
+): RequestDestination | null {
+  for (const { inspection } of signBidirectionalEvents) {
+    if (!('failed' in inspection) && inspection.request !== null) {
+      return requestDestinationOf(inspection.request)
+    }
+  }
+  return null
+}

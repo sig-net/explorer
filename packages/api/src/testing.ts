@@ -11,6 +11,7 @@ import {
 } from '@sig-net/explorer-lib/testing'
 import { hexToBytes, MidnightNetwork, type RequestIdHex, SignetEventName } from '@sig-net/midnight'
 
+import { lifecycleDestinationOf } from './request-cell.ts'
 import { PREPROD_REQUEST_CELL_WIRE, PREPROD_REQUEST_ID } from './request-cell.fixture.ts'
 import {
   type ContractCallNode,
@@ -21,6 +22,7 @@ import {
   type LifecyclePage,
   type LifecyclesQuery,
 } from './service.ts'
+import { LOCAL_TRON_LIFECYCLE_WIRE, LOCAL_TRON_REQUEST_ID } from './tron-lifecycle.fixture.ts'
 import {
   inspectionFromWire,
   resolveLifecyclesQuery,
@@ -62,13 +64,14 @@ export function createInMemoryExplorerService(seed: ExplorerSeed): ExplorerServi
     },
     async lifecycles(network: MidnightNetwork, query?: LifecyclesQuery): Promise<LifecyclePage> {
       const { lifecycles, totalEvents } = served(network)
-      const { fragment, excludeCallers, before, limit } = resolveLifecyclesQuery(query)
+      const { fragment, excludeCallers, before, limit, destination } = resolveLifecyclesQuery(query)
       const matching = lifecycles.filter((lifecycle) => {
         const callers = lifecycle.signBidirectionalEvents.map((event) => event.record.callerAddress)
         return (
           (lifecycle.requestId.includes(fragment) ||
             callers.some((caller) => caller.includes(fragment))) &&
-          !callers.some((caller) => excludeCallers.includes(caller))
+          !callers.some((caller) => excludeCallers.includes(caller)) &&
+          (destination === null || lifecycle.destination === destination)
         )
       })
       const older =
@@ -144,22 +147,26 @@ function inMemoryNetwork(seed: ExplorerSeedNetwork): InMemoryNetwork {
       ),
     )
     .sort((a, b) => a.source.id - b.source.id)
-  const lifecycles = aggregateSignBidirectionalLifecycles(events).map((lifecycle) => ({
-    ...lifecycle,
-    firstEventId: Math.min(
-      ...[
-        lifecycle.signBidirectionalEvents[0],
-        lifecycle.signatureRespondedEvents[0],
-        lifecycle.respondBidirectionalEvents[0],
-      ].flatMap((event) => (event === undefined ? [] : [event.source.id])),
-    ),
-    signBidirectionalEvents: lifecycle.signBidirectionalEvents.map((event) => ({
+  const lifecycles = aggregateSignBidirectionalLifecycles(events).map((lifecycle) => {
+    const signBidirectionalEvents = lifecycle.signBidirectionalEvents.map((event) => ({
       ...event,
       inspection: inspectionFromWire(
         seed.inspections.get(event.source.id) ?? { failed: 'not inspected' },
       ),
-    })),
-  }))
+    }))
+    return {
+      ...lifecycle,
+      firstEventId: Math.min(
+        ...[
+          lifecycle.signBidirectionalEvents[0],
+          lifecycle.signatureRespondedEvents[0],
+          lifecycle.respondBidirectionalEvents[0],
+        ].flatMap((event) => (event === undefined ? [] : [event.source.id])),
+      ),
+      destination: lifecycleDestinationOf(signBidirectionalEvents),
+      signBidirectionalEvents,
+    }
+  })
   return { lifecycles, totalEvents: events.length }
 }
 
@@ -183,6 +190,12 @@ export const EXPLORER_SEED_CASES = {
   attestationWithoutRequestId: 'e4'.repeat(32),
   /** Notified in a transaction that was never inspected. */
   notInspectedRequestId: 'f5'.repeat(32),
+  /**
+   * The local stack's Tron lifecycle, {@link LOCAL_TRON_LIFECYCLE_WIRE}: notified once, signed and
+   * attested, its inspection holding a Tron request cell.
+   */
+  tronRequestId: LOCAL_TRON_REQUEST_ID,
+  tronCaller: '73281aa51ec7a5a10a357812caee907893bde1d7ddba1b269ac94e2281d43cf1',
 } as const
 
 const SEED_SIGNER_ADDRESS = '51'.repeat(32)
@@ -207,7 +220,7 @@ function seedCallChains(caller: string): ContractCallNode[] {
 }
 
 /**
- * Two networks: preprod, synced, with twelve events that cover every case of
+ * Two networks: preprod, synced, with fifteen events that cover every case of
  * {@link EXPLORER_SEED_CASES} beside an event of another name and one that does not decode, and
  * preview, which has read nothing yet.
  */
@@ -293,6 +306,20 @@ export const explorerSeed: ExplorerSeed = {
           hexToBytes(EXPLORER_SEED_CASES.completeCaller),
           12,
         ),
+        ...LOCAL_TRON_LIFECYCLE_WIRE.events.map((event) =>
+          decodeSignetContractEvent(
+            {
+              id: event.id,
+              name: event.name,
+              payload: hexToBytes(event.payload),
+              transactionHash: event.transactionHash,
+              blockHeight: event.blockHeight,
+              blockHash: event.blockHash,
+              blockTimestamp: new Date(event.blockTime),
+            },
+            event.roles,
+          ),
+        ),
       ],
       inspections: new Map<number, SignBidirectionalInspectionWire>([
         [
@@ -320,6 +347,9 @@ export const explorerSeed: ExplorerSeed = {
             },
           },
         ],
+        ...LOCAL_TRON_LIFECYCLE_WIRE.events.flatMap((event) =>
+          'inspection' in event ? [[event.id, event.inspection] as const] : [],
+        ),
       ]),
     },
     {

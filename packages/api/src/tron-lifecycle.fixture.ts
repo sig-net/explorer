@@ -6,6 +6,7 @@ import type { LifecycleWire } from './wire.ts'
 export const LOCAL_TRON_LIFECYCLE_WIRE: LifecycleWire = {
   requestId: 'da356e0369cc1ce0bfc9c5e79fa155bd642cd7034b1e32ad2b9d35e3eae42e00',
   firstEventId: 164,
+  destination: 'tron',
   events: [
     {
       id: 164,

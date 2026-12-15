@@ -121,6 +121,7 @@ describe('the query service over PostgreSQL', () => {
       EXPLORER_SEED_CASES.failedInspectionRequestId,
       EXPLORER_SEED_CASES.attestationWithoutRequestId,
       EXPLORER_SEED_CASES.notInspectedRequestId,
+      EXPLORER_SEED_CASES.tronRequestId,
       'a9'.repeat(32),
     ]
     for (const requestId of requestIdsOfSeed) {
