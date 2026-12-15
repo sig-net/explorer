@@ -93,7 +93,9 @@ This would change only if the store stopped being transactional.
 The ingest never deletes or rewrites an event, a transaction, a request or a caller. The one
 removal is the operator's wipe of a whole network. A `requests` row is recomputed from the stored
 events of its request id inside the transaction that stores them, and a page that meets a
-`requests` row with no event fails: the service hides nothing.
+`requests` row with no event fails: the service hides nothing. The one writer that rewrites a
+stored row is the operator's `reinspect-network`, which rewrites a transaction's inspection and
+recomputes the `requests` rows of its events, and adds or removes nothing.
 
 Why: `request_callers` does not record which event named a caller, and its foreign key has no
 `ON DELETE`. Both matter only to a writer that removes events, and there is none. A `requests` row
@@ -230,6 +232,33 @@ variable is corrected would erase it all the same, which is why a corrected conf
 stop too.
 
 This would change if networks were reset so often that an operator's step became the bottleneck.
+
+## An operator inspects a network's stored transactions again
+
+`node packages/backend/src/main.ts reinspect-network <network>` is a short process that reads the
+backend's environment, migrates the schema of a configured network, and inspects again, oldest
+first, each stored transaction that holds raw bytes, with its stored sign bidirectional events. A
+notification whose transaction holds no request cell is completed from its caller's state, read
+from the indexer as the ingest reads it. Each transaction is written in a database transaction of
+its own, which rewrites its inspection and recomputes the `requests` rows of the request ids its
+events declare. Where the new inspection gives a notification a null cell and the stored one holds
+a cell, the stored cell stays. A new cell and a new failure replace what is stored. The process
+prints how many transactions it inspected, how many it changed and how many notifications are left
+with a null cell, and exits 0. A source that fails exits 1 and leaves the transactions already
+rewritten as they are, and the command is run again. A network the configuration does not name
+exits 1 and opens nothing. It is a command line of the process alone: no HTTP route triggers it.
+
+Its database transaction first locks the `ingest_state` row with `SELECT ... FOR UPDATE`, the row
+an ingest cycle's storing transaction locks first. A cycle and a run then never recompute the same
+`requests` row from snapshots that each miss the other's commit, which would put back a count or a
+destination the other had changed, so the command is safe beside a running backend.
+
+Why: a request stored before the backend could read it (a Tron request, before the backend knew
+Tron) is repaired with no wipe and no reindex. A cell read from a contract's state cannot be read
+again once the indexer no longer serves that state, and a stored cell passed the decoder when it
+was stored, so a run never loses one.
+
+This would change if inspections were versioned and the ingest repaired old ones by itself.
 
 ## No URL credential leaves the server
 

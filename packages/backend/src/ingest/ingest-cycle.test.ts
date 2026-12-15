@@ -5,7 +5,7 @@ import {
   type RequestCellWire,
   textWithoutUrlCredentials,
 } from '@sig-net/explorer-api'
-import { PREPROD_REQUEST_CELL_WIRE } from '@sig-net/explorer-api/testing'
+import { LOCAL_TRON_REQUEST_ID, PREPROD_REQUEST_CELL_WIRE } from '@sig-net/explorer-api/testing'
 import { MIDNIGHT_NETWORKS, type SignetContractEvent } from '@sig-net/explorer-lib'
 import {
   indexedSignetContractEvent,
@@ -30,6 +30,9 @@ import { requestCellInContractState } from '../inspection/request-cell-in-contra
 import { inspectTransactionForStorage } from '../inspection/sign-bidirectional-transaction-inspection.ts'
 import {
   LOCAL_TRON_SIGN_BIDIRECTIONAL_RAW_TRANSACTION_HEX,
+  LOCAL_TRON_SIGN_BIDIRECTIONAL_TRANSACTION_HASH,
+  LOCAL_TRON_VAULT_ADDRESS_HEX,
+  LOCAL_TRON_VAULT_REQUESTS_PATH,
   LOCAL_TRON_VAULT_STATE_AFTER_SIGN_BIDIRECTIONAL_HEX,
 } from '../inspection/sign-bidirectional-transaction-inspection.fixture.ts'
 import { createPostgresExplorerService } from '../service/postgres-explorer-service.ts'
@@ -69,17 +72,10 @@ const CALLER_2 = new Uint8Array(32).fill(0xc2)
 const CALLER_1_HEX = 'c1'.repeat(32)
 const CALLER_2_HEX = 'c2'.repeat(32)
 
-// The local stack's Tron vault, its request and the transaction that notified it, of the fixtures.
-const LOCAL_TRON_VAULT_HEX = '73281aa51ec7a5a10a357812caee907893bde1d7ddba1b269ac94e2281d43cf1'
-const LOCAL_TRON_TRANSACTION_HASH =
-  '9b34eca9e5eb5e48da3d8ca166fc82680573fea0d22a10c56bece644588ffd45'
-const LOCAL_TRON_REQUEST_ID_HEX = parseRequestIdHex(
-  'da356e0369cc1ce0bfc9c5e79fa155bd642cd7034b1e32ad2b9d35e3eae42e00',
-)
-const LOCAL_TRON_REQUESTS_PATH = [2, 0]
+const LOCAL_TRON_REQUEST_ID_HEX = parseRequestIdHex(LOCAL_TRON_REQUEST_ID)
 const LOCAL_TRON_REQUEST_CELL = requestCellInContractState(
   LOCAL_TRON_VAULT_STATE_AFTER_SIGN_BIDIRECTIONAL_HEX,
-  LOCAL_TRON_REQUESTS_PATH,
+  LOCAL_TRON_VAULT_REQUESTS_PATH,
   LOCAL_TRON_REQUEST_ID_HEX,
 )
 
@@ -1333,9 +1329,17 @@ describe('the ingest reads a request cell the transcript lacks from the contract
   it('reads each caller of a transaction once and keeps a null cell the state does not hold', async () => {
     const transaction = 'd4'.repeat(32)
     const placed = [
-      at(1002, notificationAt(1, tronRequest, CALLER_1, LOCAL_TRON_REQUESTS_PATH), transaction),
-      at(1002, notificationAt(2, REQUEST_A, CALLER_1, LOCAL_TRON_REQUESTS_PATH), transaction),
-      at(1002, notificationAt(3, tronRequest, CALLER_2, LOCAL_TRON_REQUESTS_PATH), transaction),
+      at(
+        1002,
+        notificationAt(1, tronRequest, CALLER_1, LOCAL_TRON_VAULT_REQUESTS_PATH),
+        transaction,
+      ),
+      at(1002, notificationAt(2, REQUEST_A, CALLER_1, LOCAL_TRON_VAULT_REQUESTS_PATH), transaction),
+      at(
+        1002,
+        notificationAt(3, tronRequest, CALLER_2, LOCAL_TRON_VAULT_REQUESTS_PATH),
+        transaction,
+      ),
     ]
     const chain = chainOf(1010, placed)
     chain.replaceBlock({
@@ -1370,8 +1374,16 @@ describe('the ingest reads a request cell the transcript lacks from the contract
     const transaction = 'd5'.repeat(32)
     const placed = [
       at(1002, notificationAt(1, tronRequest, CALLER_1, [2, 1]), transaction),
-      at(1002, notificationAt(2, tronRequest, CALLER_1, LOCAL_TRON_REQUESTS_PATH), transaction),
-      at(1002, notificationAt(3, tronRequest, CALLER_2, LOCAL_TRON_REQUESTS_PATH), transaction),
+      at(
+        1002,
+        notificationAt(2, tronRequest, CALLER_1, LOCAL_TRON_VAULT_REQUESTS_PATH),
+        transaction,
+      ),
+      at(
+        1002,
+        notificationAt(3, tronRequest, CALLER_2, LOCAL_TRON_VAULT_REQUESTS_PATH),
+        transaction,
+      ),
     ]
     const chain = chainOf(1010, placed)
     chain.replaceBlock({
@@ -1440,19 +1452,25 @@ describe('the ingest reads a request cell the transcript lacks from the contract
     const placed = [
       at(
         1002,
-        notificationAt(1, tronRequest, hexToBytes(LOCAL_TRON_VAULT_HEX), LOCAL_TRON_REQUESTS_PATH),
-        LOCAL_TRON_TRANSACTION_HASH,
+        notificationAt(
+          1,
+          tronRequest,
+          hexToBytes(LOCAL_TRON_VAULT_ADDRESS_HEX),
+          LOCAL_TRON_VAULT_REQUESTS_PATH,
+        ),
+        LOCAL_TRON_SIGN_BIDIRECTIONAL_TRANSACTION_HASH,
       ),
     ]
     const chain = chainOf(1010, placed)
     chain.replaceBlock({
       ...blockOf(1002, placed),
       rawTransactions: {
-        [LOCAL_TRON_TRANSACTION_HASH]: LOCAL_TRON_SIGN_BIDIRECTIONAL_RAW_TRANSACTION_HEX,
+        [LOCAL_TRON_SIGN_BIDIRECTIONAL_TRANSACTION_HASH]:
+          LOCAL_TRON_SIGN_BIDIRECTIONAL_RAW_TRANSACTION_HEX,
       },
       contractStates: {
-        [LOCAL_TRON_TRANSACTION_HASH]: {
-          [LOCAL_TRON_VAULT_HEX]: LOCAL_TRON_VAULT_STATE_AFTER_SIGN_BIDIRECTIONAL_HEX,
+        [LOCAL_TRON_SIGN_BIDIRECTIONAL_TRANSACTION_HASH]: {
+          [LOCAL_TRON_VAULT_ADDRESS_HEX]: LOCAL_TRON_VAULT_STATE_AFTER_SIGN_BIDIRECTIONAL_HEX,
         },
       },
     })
@@ -1463,12 +1481,14 @@ describe('the ingest reads a request cell the transcript lacks from the contract
       events: 1,
     })
 
-    expect(stateReads).toEqual([`${LOCAL_TRON_TRANSACTION_HASH} ${LOCAL_TRON_VAULT_HEX}`])
+    expect(stateReads).toEqual([
+      `${LOCAL_TRON_SIGN_BIDIRECTIONAL_TRANSACTION_HASH} ${LOCAL_TRON_VAULT_ADDRESS_HEX}`,
+    ])
     expect(await transactionsOf()).toMatchObject([
       {
-        hash: bytes(LOCAL_TRON_TRANSACTION_HASH),
+        hash: bytes(LOCAL_TRON_SIGN_BIDIRECTIONAL_TRANSACTION_HASH),
         inspection: {
-          callChains: [{ entryPoint: 'sendDeposit', address: LOCAL_TRON_VAULT_HEX }],
+          callChains: [{ entryPoint: 'sendDeposit', address: LOCAL_TRON_VAULT_ADDRESS_HEX }],
           requests: { '1': { cell: LOCAL_TRON_REQUEST_CELL } },
         },
       },

@@ -10,6 +10,7 @@ import { networkSchemaName } from './db/schema.ts'
 import { createHttpApp } from './http/http-app.ts'
 import type { IngestCycleOutcome, InspectTransaction } from './ingest/ingest-cycle.ts'
 import { type IngestLoopSleep, startIngestLoop } from './ingest/ingest-loop.ts'
+import { type ReinspectNetworkOutcome, reinspectNetwork } from './ingest/reinspect-network.ts'
 import { createPostgresExplorerService } from './service/postgres-explorer-service.ts'
 import type { MidnightSource } from './source/port.ts'
 
@@ -221,6 +222,51 @@ export async function wipeNetwork(
   networkArgument: string,
   onConnectionError: (error: Error) => void,
 ): Promise<string> {
+  const configured = configuredNetworkOf(config, networkArgument)
+  const db = openDatabase(config.databaseUrl, onConnectionError)
+  try {
+    await wipeNetworkSchema(db, configured.network)
+    await migrateNetworkSchema(db, configured.network)
+  } finally {
+    await db.destroy()
+  }
+  return networkSchemaName(configured.network)
+}
+
+/**
+ * Migrates the schema of the configured network `networkArgument` names, then runs
+ * {@link reinspectNetwork} on it with a source `dependencies.createSource` builds.
+ *
+ * @param onConnectionError Receives the error of each connection the server ends meanwhile.
+ * @throws {Error} Before anything is opened, when `config` holds no such network, and when the
+ *   migration or the run fails.
+ */
+export async function reinspectConfiguredNetwork(
+  config: BackendConfig,
+  networkArgument: string,
+  dependencies: Pick<BackendDependencies, 'createSource' | 'inspect'>,
+  onConnectionError: (error: Error) => void,
+): Promise<ReinspectedNetwork> {
+  const configured = configuredNetworkOf(config, networkArgument)
+  const db = openDatabase(config.databaseUrl, onConnectionError)
+  try {
+    await migrateNetworkSchema(db, configured.network)
+    const outcome = await reinspectNetwork(
+      { db, source: dependencies.createSource(configured), inspect: dependencies.inspect },
+      configured.network,
+    )
+    return { schema: networkSchemaName(configured.network), ...outcome }
+  } finally {
+    await db.destroy()
+  }
+}
+
+export interface ReinspectedNetwork extends ReinspectNetworkOutcome {
+  readonly schema: string
+}
+
+/** @throws {Error} When `config` holds no network `networkArgument` names. */
+function configuredNetworkOf(config: BackendConfig, networkArgument: string): BackendNetworkConfig {
   const configured = isMidnightNetwork(networkArgument)
     ? config.networks.find(({ network }) => network === networkArgument)
     : undefined
@@ -230,14 +276,7 @@ export async function wipeNetwork(
       `${JSON.stringify(networkArgument)} is not a configured network: the configured networks are ${networks}`,
     )
   }
-  const db = openDatabase(config.databaseUrl, onConnectionError)
-  try {
-    await wipeNetworkSchema(db, configured.network)
-    await migrateNetworkSchema(db, configured.network)
-  } finally {
-    await db.destroy()
-  }
-  return networkSchemaName(configured.network)
+  return configured
 }
 
 /** Under a 30 s termination grace period, with room for the pool to close. */

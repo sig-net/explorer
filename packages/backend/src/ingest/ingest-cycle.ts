@@ -318,19 +318,40 @@ async function inspectedTransactionRows(
     RAW_TRANSACTION_FETCHES_AT_ONCE,
     async (transaction) => {
       const raw = await source.rawTransaction(transaction.hash)
-      const inspection = await withRequestCellsFromContractState(
-        storableInspection(() => inspect(raw, transaction.notifications)),
+      const inspection = await storableInspectionOf(
+        raw,
         transaction.notifications,
+        inspect,
         (contractAddress) => source.contractStateAfter(transaction.hash, contractAddress),
       )
       const row = rows.get(transaction.hash)
       if (row !== undefined) {
         row.raw = bytesOfHex(raw)
-        row.inspection = JSON.stringify(storableInspection(() => inspection))
+        row.inspection = JSON.stringify(inspection)
       }
     },
   )
   return [...rows.values()]
+}
+
+/**
+ * The inspection of the transaction `rawTransactionHex`, completed from the callers' states by
+ * {@link withRequestCellsFromContractState}, as a transaction's row may hold it.
+ *
+ * @throws When `contractStateAfter` rejects.
+ */
+export async function storableInspectionOf(
+  rawTransactionHex: string,
+  notifications: readonly InspectedNotification[],
+  inspect: InspectTransaction,
+  contractStateAfter: (contractAddress: string) => Promise<string | null>,
+): Promise<StoredInspection> {
+  const inspection = await withRequestCellsFromContractState(
+    storableInspection(() => inspect(rawTransactionHex, notifications)),
+    notifications,
+    contractStateAfter,
+  )
+  return storableInspection(() => inspection)
 }
 
 /**
@@ -499,8 +520,12 @@ function eventRowOf(event: SignetContractEvent): EventRow {
   }
 }
 
-/** Writes the `requests` row of each id from every stored event that declares it. */
-async function recomputeRequests(
+/**
+ * Writes the `requests` row of each id from every stored event that declares it. A second writer
+ * of these rows takes the `ingest_state` row lock first, as {@link moveCursor} does, or a row may
+ * be written from a snapshot that misses the other's commit.
+ */
+export async function recomputeRequests(
   transaction: NetworkDatabase,
   network: MidnightNetwork,
   requestIds: readonly string[],

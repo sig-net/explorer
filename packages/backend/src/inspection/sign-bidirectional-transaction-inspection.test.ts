@@ -1,4 +1,8 @@
-import { PREPROD_REQUEST_CELL_WIRE, PREPROD_REQUEST_ID } from '@sig-net/explorer-api/testing'
+import {
+  LOCAL_TRON_REQUEST_ID,
+  PREPROD_REQUEST_CELL_WIRE,
+  PREPROD_REQUEST_ID,
+} from '@sig-net/explorer-api/testing'
 import type { SignBidirectionalLifecycle } from '@sig-net/explorer-lib'
 import { parseRequestIdHex, SignetEventName } from '@sig-net/midnight'
 import { describe, expect, it } from 'vitest'
@@ -6,6 +10,9 @@ import { describe, expect, it } from 'vitest'
 import { inspectTransactionForStorage } from './sign-bidirectional-transaction-inspection.ts'
 import {
   LOCAL_TRON_SIGN_BIDIRECTIONAL_RAW_TRANSACTION_HEX,
+  LOCAL_TRON_SIGN_BIDIRECTIONAL_TRANSACTION_HASH,
+  LOCAL_TRON_VAULT_ADDRESS_HEX,
+  LOCAL_TRON_VAULT_REQUESTS_PATH,
   PREPROD_SIGN_BIDIRECTIONAL_RAW_TRANSACTION_HEX,
 } from './sign-bidirectional-transaction-inspection.fixture.ts'
 
@@ -14,12 +21,8 @@ const PREPROD_SIGNER = '798e602d58ca65bae159464f43091bd790b3ef23f10abb49d962bc0e
 const PREPROD_CALLER = '4890aeb5fb2eaee7dafe6c87ca73d34807ce61b92d4542c1c82e2296e5e2a728'
 const PREPROD_TRANSACTION_HASH = 'f435136b61a0a0d07b34aa64ffde3a947977dbcf8dbb502c3a7dcfcba8b5194f'
 
-// The local stack's signer, Tron vault and request of the local Tron fixture transaction.
+// The local stack's signer, which the local Tron fixture transaction calls.
 const LOCAL_SIGNER = '3c3c636957ed036c75702c3bb416e705d26e03dd82a4b7aa63e2d8563006d9a2'
-const LOCAL_TRON_VAULT = '73281aa51ec7a5a10a357812caee907893bde1d7ddba1b269ac94e2281d43cf1'
-const LOCAL_TRON_TRANSACTION_HASH =
-  '9b34eca9e5eb5e48da3d8ca166fc82680573fea0d22a10c56bece644588ffd45'
-const LOCAL_TRON_REQUEST_ID = 'da356e0369cc1ce0bfc9c5e79fa155bd642cd7034b1e32ad2b9d35e3eae42e00'
 
 type Notification = SignBidirectionalLifecycle['signBidirectionalEvents'][number]
 
@@ -98,9 +101,9 @@ describe('inspectTransactionForStorage', () => {
   it('stores a null cell for the Tron request, which an earlier transaction recorded', () => {
     expect(
       inspectTransactionForStorage(LOCAL_TRON_SIGN_BIDIRECTIONAL_RAW_TRANSACTION_HEX, [
-        notification(11, LOCAL_TRON_REQUEST_ID, [2, 0], {
-          callerAddress: LOCAL_TRON_VAULT,
-          transactionHash: LOCAL_TRON_TRANSACTION_HASH,
+        notification(11, LOCAL_TRON_REQUEST_ID, LOCAL_TRON_VAULT_REQUESTS_PATH, {
+          callerAddress: LOCAL_TRON_VAULT_ADDRESS_HEX,
+          transactionHash: LOCAL_TRON_SIGN_BIDIRECTIONAL_TRANSACTION_HASH,
           blockHeight: 396,
         }),
       ]),
@@ -108,7 +111,7 @@ describe('inspectTransactionForStorage', () => {
       callChains: [
         {
           entryPoint: 'sendDeposit',
-          address: LOCAL_TRON_VAULT,
+          address: LOCAL_TRON_VAULT_ADDRESS_HEX,
           fallible: false,
           calls: [
             { entryPoint: 'signBidirectional', address: LOCAL_SIGNER, fallible: false, calls: [] },
