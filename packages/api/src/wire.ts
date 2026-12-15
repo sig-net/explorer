@@ -225,7 +225,7 @@ export function inspectionFromWire(
       value: wire.requestCell.value.map((atom) => hexToBytes(atom)),
       alignment: wire.requestCell.alignment,
     }
-    request = decodeRequestCell(requestCell, 'the request record in the transcript')
+    request = decodeRequestCell(requestCell, 'the notified request record')
   } catch (error) {
     return { failed: error instanceof Error ? error.message : String(error) }
   }

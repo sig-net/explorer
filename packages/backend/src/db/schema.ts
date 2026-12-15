@@ -3,10 +3,19 @@ import type {
   ExplorerSyncState,
   LifecycleWire,
   RequestCellWire,
+  RequestDestination,
 } from '@sig-net/explorer-api'
 import type { SignetContractRole } from '@sig-net/explorer-lib'
 import type { MidnightNetwork } from '@sig-net/midnight'
-import type { ColumnType, Generated, JSONColumnType, Kysely } from 'kysely'
+import {
+  type ColumnType,
+  type Expression,
+  type Generated,
+  type JSONColumnType,
+  type Kysely,
+  type RawBuilder,
+  sql,
+} from 'kysely'
 
 import type { ExplorerDatabase } from './database.ts'
 
@@ -29,6 +38,14 @@ export function networkDb(db: ExplorerDatabase, network: MidnightNetwork): Netwo
 
 export function networkSchemaName(network: MidnightNetwork): string {
   return `midnight_${network}`
+}
+
+/** A call of the function `request_destination` that the migration `0002_` makes in `network`. */
+export function storedRequestDestination(
+  network: MidnightNetwork,
+  requestId: Expression<string | null>,
+): RawBuilder<RequestDestination | null> {
+  return sql<RequestDestination | null>`${sql.id(networkSchemaName(network), 'request_destination')}(${requestId})`
 }
 
 /** One row at most. The three cursor columns are null together, until a block is processed. */
@@ -95,6 +112,8 @@ export interface RequestsTable {
   sign_bidirectional_count: Generated<number>
   signature_responded_count: Generated<number>
   respond_bidirectional_count: Generated<number>
+  /** Written from `request_destination` whenever the row is. */
+  destination: RequestDestination | null
 }
 
 /** One row for each caller contract address a notification of the request names. */
@@ -115,6 +134,7 @@ export interface LifecycleView {
   sign_bidirectional_count: ColumnType<number, never, never>
   signature_responded_count: ColumnType<number, never, never>
   respond_bidirectional_count: ColumnType<number, never, never>
+  destination: ColumnType<RequestDestination | null, never, never>
   events: ColumnType<LifecycleWire['events'], never, never>
 }
 

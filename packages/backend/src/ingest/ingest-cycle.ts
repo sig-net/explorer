@@ -15,6 +15,7 @@ import {
   type NetworkDatabase,
   networkDb,
   type StoredInspection,
+  storedRequestDestination,
   type TransactionsTable,
 } from '../db/schema.ts'
 import { withRequestCellsFromContractState } from '../inspection/request-cells-from-contract-state.ts'
@@ -181,7 +182,7 @@ async function readAndStoreRange(
   try {
     await tables.transaction().execute(async (transaction) => {
       await moveCursor(transaction, state, toBlock, cursorBlock, tip, settings)
-      await storeRange(transaction, transactionRows, events)
+      await storeRange(transaction, settings.network, transactionRows, events)
     })
   } catch (error) {
     if (error instanceof CursorSuperseded) {
@@ -450,6 +451,7 @@ async function moveCursor(
  */
 async function storeRange(
   transaction: NetworkDatabase,
+  network: MidnightNetwork,
   transactionRows: readonly TransactionRow[],
   events: readonly SignetContractEvent[],
 ): Promise<void> {
@@ -473,7 +475,7 @@ async function storeRange(
     }
   }
   for (const ids of chunksOf([...requestIds], ROWS_PER_STATEMENT)) {
-    await recomputeRequests(transaction, ids)
+    await recomputeRequests(transaction, network, ids)
   }
   for (const rows of chunksOf([...callers.values()], ROWS_PER_STATEMENT)) {
     await transaction
@@ -500,6 +502,7 @@ function eventRowOf(event: SignetContractEvent): EventRow {
 /** Writes the `requests` row of each id from every stored event that declares it. */
 async function recomputeRequests(
   transaction: NetworkDatabase,
+  network: MidnightNetwork,
   requestIds: readonly string[],
 ): Promise<void> {
   await transaction
@@ -513,6 +516,7 @@ async function recomputeRequests(
       'sign_bidirectional_count',
       'signature_responded_count',
       'respond_bidirectional_count',
+      'destination',
     ])
     .expression((expression) =>
       expression
@@ -520,7 +524,8 @@ async function recomputeRequests(
         .innerJoin('transactions as t', 't.hash', 'e.transaction_hash')
         .where('e.request_id', 'in', requestIds)
         .groupBy('e.request_id')
-        .select(({ fn }) => {
+        .select((eb) => {
+          const { fn } = eb
           const firstTimeOf = (name: SignetEventName) =>
             fn.min('t.block_time').filterWhere('e.name', '=', name)
           const countOf = (name: SignetEventName) =>
@@ -534,6 +539,7 @@ async function recomputeRequests(
             countOf(SignetEventName.SignBidirectionalEvent).as('sign_bidirectional_count'),
             countOf(SignetEventName.SignatureRespondedEvent).as('signature_responded_count'),
             countOf(SignetEventName.RespondBidirectionalEvent).as('respond_bidirectional_count'),
+            storedRequestDestination(network, eb.ref('e.request_id')).as('destination'),
           ]
         }),
     )
@@ -546,6 +552,7 @@ async function recomputeRequests(
         sign_bidirectional_count: update.ref('excluded.sign_bidirectional_count'),
         signature_responded_count: update.ref('excluded.signature_responded_count'),
         respond_bidirectional_count: update.ref('excluded.respond_bidirectional_count'),
+        destination: update.ref('excluded.destination'),
       })),
     )
     .execute()

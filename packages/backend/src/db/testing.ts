@@ -1,12 +1,18 @@
 import { randomBytes } from 'node:crypto'
 
+import { inspectionFromWire } from '@sig-net/explorer-api'
 import type { ExplorerSeedNetwork } from '@sig-net/explorer-api/testing'
 import type { SignetContractEvent } from '@sig-net/explorer-lib'
 import { type MidnightNetwork, SignetEventName } from '@sig-net/midnight'
 import { type RawBuilder, sql } from 'kysely'
 
 import { type ExplorerDatabase, openDatabase } from './database.ts'
-import { networkDb, networkSchemaName, type StoredInspection } from './schema.ts'
+import {
+  networkDb,
+  networkSchemaName,
+  type StoredInspection,
+  storedRequestDestination,
+} from './schema.ts'
 
 export interface TestDatabase {
   readonly db: ExplorerDatabase
@@ -56,9 +62,52 @@ export async function createTestDatabase(): Promise<TestDatabase> {
 
 /**
  * Stores `events` with one transaction per transaction hash, inspected as `inspections` says by
- * hash, and the request rows those events add up to.
+ * hash, and the request rows and callers those events add up to.
  */
 export async function seedNetworkEvents(
+  db: ExplorerDatabase,
+  network: MidnightNetwork,
+  events: readonly SignetContractEvent[],
+  inspections: ReadonlyMap<string, StoredInspection>,
+): Promise<void> {
+  await seedNetworkTransactionsAndEvents(db, network, events, inspections)
+  const table = (name: string): RawBuilder<unknown> => sql.id(networkSchemaName(network), name)
+  await sql`
+    INSERT INTO ${table('requests')} (
+      request_id, first_event_id, first_requested_at, first_signature_at, first_response_at,
+      sign_bidirectional_count, signature_responded_count, respond_bidirectional_count, destination
+    )
+    SELECT
+      e.request_id,
+      min(e.id),
+      min(t.block_time) FILTER (WHERE e.name = 'SignBidirectionalEvent'),
+      min(t.block_time) FILTER (WHERE e.name = 'SignatureRespondedEvent'),
+      min(t.block_time) FILTER (WHERE e.name = 'RespondBidirectionalEvent'),
+      count(*) FILTER (WHERE e.name = 'SignBidirectionalEvent'),
+      count(*) FILTER (WHERE e.name = 'SignatureRespondedEvent'),
+      count(*) FILTER (WHERE e.name = 'RespondBidirectionalEvent'),
+      ${storedRequestDestination(network, sql.ref('e.request_id'))}
+    FROM ${table('events')} e
+    JOIN ${table('transactions')} t ON t.hash = e.transaction_hash
+    WHERE e.request_id IS NOT NULL
+    GROUP BY e.request_id
+  `.execute(db)
+  for (const event of events) {
+    if (event.kind === 'decoded' && event.name === SignetEventName.SignBidirectionalEvent) {
+      await networkDb(db, network)
+        .insertInto('request_callers')
+        .values({ request_id: event.requestId, caller: event.record.callerAddress })
+        .onConflict((conflict) => conflict.doNothing())
+        .execute()
+    }
+  }
+}
+
+/**
+ * Stores `events` with one transaction per transaction hash, inspected as `inspections` says by
+ * hash, and no request row.
+ */
+export async function seedNetworkTransactionsAndEvents(
   db: ExplorerDatabase,
   network: MidnightNetwork,
   events: readonly SignetContractEvent[],
@@ -97,39 +146,12 @@ export async function seedNetworkEvents(
       )
     `.execute(db)
   }
-  await sql`
-    INSERT INTO ${table('requests')} (
-      request_id, first_event_id, first_requested_at, first_signature_at, first_response_at,
-      sign_bidirectional_count, signature_responded_count, respond_bidirectional_count
-    )
-    SELECT
-      e.request_id,
-      min(e.id),
-      min(t.block_time) FILTER (WHERE e.name = 'SignBidirectionalEvent'),
-      min(t.block_time) FILTER (WHERE e.name = 'SignatureRespondedEvent'),
-      min(t.block_time) FILTER (WHERE e.name = 'RespondBidirectionalEvent'),
-      count(*) FILTER (WHERE e.name = 'SignBidirectionalEvent'),
-      count(*) FILTER (WHERE e.name = 'SignatureRespondedEvent'),
-      count(*) FILTER (WHERE e.name = 'RespondBidirectionalEvent')
-    FROM ${table('events')} e
-    JOIN ${table('transactions')} t ON t.hash = e.transaction_hash
-    WHERE e.request_id IS NOT NULL
-    GROUP BY e.request_id
-  `.execute(db)
-  for (const event of events) {
-    if (event.kind === 'decoded' && event.name === SignetEventName.SignBidirectionalEvent) {
-      await networkDb(db, network)
-        .insertInto('request_callers')
-        .values({ request_id: event.requestId, caller: event.record.callerAddress })
-        .onConflict((conflict) => conflict.doNothing())
-        .execute()
-    }
-  }
 }
 
 /**
- * The stored inspection of each inspected transaction of `seedNetwork`, by transaction hash. Each
- * seeded event has a transaction of its own.
+ * The stored inspection of each inspected transaction of `seedNetwork`, by transaction hash, a
+ * request cell the decoder refuses stored as its reason. Each seeded event has a transaction of its
+ * own.
  */
 export function storedInspectionsOfSeed(
   seedNetwork: ExplorerSeedNetwork,
@@ -138,13 +160,19 @@ export function storedInspectionsOfSeed(
   for (const { source } of seedNetwork.events) {
     const inspection = seedNetwork.inspections.get(source.id)
     if (inspection !== undefined) {
+      const decoded = inspectionFromWire(inspection)
       inspections.set(
         source.transactionHash,
         'failed' in inspection
           ? inspection
           : {
               callChains: inspection.callChains,
-              requests: { [String(source.id)]: { cell: inspection.requestCell } },
+              requests: {
+                [String(source.id)]:
+                  'failed' in decoded
+                    ? { failed: decoded.failed }
+                    : { cell: inspection.requestCell },
+              },
             },
       )
     }

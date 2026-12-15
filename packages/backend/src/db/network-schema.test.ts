@@ -8,6 +8,7 @@ import {
 import {
   createInMemoryExplorerService,
   explorerSeed,
+  LOCAL_TRON_LIFECYCLE_WIRE,
   PREPROD_REQUEST_CELL_WIRE,
 } from '@sig-net/explorer-api/testing'
 import { MIDNIGHT_NETWORKS, type SignetContractEvent } from '@sig-net/explorer-lib'
@@ -17,10 +18,11 @@ import { type RawBuilder, sql } from 'kysely'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { migrateNetworkSchema, wipeNetworkSchema } from './migrate.ts'
-import { networkDb, networkSchemaName } from './schema.ts'
+import { networkDb, networkSchemaName, type StoredInspection } from './schema.ts'
 import {
   createTestDatabase,
   seedNetworkEvents,
+  seedNetworkTransactionsAndEvents,
   storedInspectionsOfSeed,
   type TestDatabase,
 } from './testing.ts'
@@ -94,7 +96,9 @@ describe('a network schema', () => {
     await migrateNetworkSchema(database.db, PREPROD)
 
     expect(await schemaSnapshot(PREPROD)).toEqual(first)
-    expect(first).toMatchObject({ migrations: [{ name: '0001_network_tables.sql' }] })
+    expect(first).toMatchObject({
+      migrations: [{ name: '0001_network_tables.sql' }, { name: '0002_request_destination.sql' }],
+    })
   })
 
   it('two networks get separate schemas', async () => {
@@ -148,6 +152,82 @@ describe('a network schema', () => {
       SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm'
     `.execute(database.db)
     expect(extensions.rows).toHaveLength(1)
+  })
+})
+
+describe('the migration 0002_request_destination.sql', () => {
+  it('fills the destination of the requests stored before it', async () => {
+    const tronCell = LOCAL_TRON_LIFECYCLE_WIRE.events.flatMap((event) =>
+      'inspection' in event && 'requestCell' in event.inspection && event.inspection.requestCell
+        ? [event.inspection.requestCell]
+        : [],
+    )[0]
+    if (tronCell === undefined) {
+      throw new Error('the Tron lifecycle fixture holds no request cell')
+    }
+    const caller = new Uint8Array(32).fill(0xc0)
+    const requestIdOf = (byte: string): string => byte.repeat(32)
+    const notifications = [
+      notificationEvent(1, Buffer.from(requestIdOf('a1'), 'hex'), caller, 1),
+      notificationEvent(2, Buffer.from(requestIdOf('a2'), 'hex'), caller, 2),
+      notificationEvent(3, Buffer.from(requestIdOf('a3'), 'hex'), caller, 3),
+      notificationEvent(4, Buffer.from(requestIdOf('a4'), 'hex'), caller, 4),
+      notificationEvent(5, Buffer.from(requestIdOf('a5'), 'hex'), caller, 5),
+      notificationEvent(6, Buffer.from(requestIdOf('a5'), 'hex'), caller, 6),
+    ]
+    const inspections: [number, StoredInspection][] = [
+      [1, { callChains: [], requests: { '1': { cell: PREPROD_REQUEST_CELL_WIRE } } }],
+      [2, { callChains: [], requests: { '2': { cell: tronCell } } }],
+      [3, { failed: 'the indexer serves no transaction of this hash' }],
+      [4, { callChains: [], requests: { '4': { cell: null } } }],
+      [5, { callChains: [], requests: { '5': { failed: 'the cell does not decode' } } }],
+      [6, { callChains: [], requests: { '6': { cell: tronCell } } }],
+    ]
+    await migrateNetworkSchema(database.db, PREPROD, '0001_network_tables.sql')
+    await seedNetworkTransactionsAndEvents(
+      database.db,
+      PREPROD,
+      notifications,
+      new Map(
+        inspections.map(([id, inspection]) => [
+          notifications[id - 1]?.source.transactionHash ?? '',
+          inspection,
+        ]),
+      ),
+    )
+    await sql`
+      INSERT INTO ${table(PREPROD, 'requests')} (request_id, first_event_id)
+      SELECT request_id, min(id) FROM ${table(PREPROD, 'events')} GROUP BY request_id
+    `.execute(database.db)
+
+    await migrateNetworkSchema(database.db, PREPROD)
+
+    const rows = await networkDb(database.db, PREPROD)
+      .selectFrom('lifecycle')
+      .select(['request_id', 'destination'])
+      .orderBy('first_event_id')
+      .execute()
+    expect(rows.map((row) => [row.request_id, row.destination])).toEqual([
+      [requestIdOf('a1'), 'evm'],
+      [requestIdOf('a2'), 'tron'],
+      [requestIdOf('a3'), null],
+      [requestIdOf('a4'), null],
+      [requestIdOf('a5'), 'tron'],
+    ])
+  })
+
+  it('the store refuses a destination outside the closed set', async () => {
+    await migrateNetworkSchema(database.db, PREPROD)
+    await seedNetworkEvents(
+      database.db,
+      PREPROD,
+      [notificationEvent(1, Buffer.from('a1'.repeat(32), 'hex'), new Uint8Array(32), 1)],
+      new Map(),
+    )
+
+    await expect(
+      sql`UPDATE ${table(PREPROD, 'requests')} SET destination = 'solana'`.execute(database.db),
+    ).rejects.toThrow(/requests_destination_known/)
   })
 })
 
@@ -340,28 +420,11 @@ describe('the lifecycle view', () => {
       const served: unknown = {
         requestId: row.request_id,
         firstEventId: row.first_event_id,
+        destination: row.destination,
         events: row.events,
       }
-      // The in-memory service keeps a cell that does not decode as a failed inspection, and the
-      // view serves the cell as it is stored.
-      const { destination, ...wire } = lifecycleToWire(lifecycle)
-      expect(served).toEqual({
-        ...wire,
-        events: wire.events.map((event) =>
-          'inspection' in event
-            ? {
-                ...event,
-                inspection: seed.inspections.get(event.id) ?? { failed: 'not inspected' },
-              }
-            : event,
-        ),
-      })
-      const parsed = lifecycleWireSchema.parse({
-        requestId: row.request_id,
-        firstEventId: row.first_event_id,
-        destination,
-        events: row.events,
-      })
+      expect(served).toEqual(lifecycleToWire(lifecycle))
+      const parsed = lifecycleWireSchema.parse(served)
       expect(lifecycleFromWire(parsed)).toEqual(lifecycle)
     }
   })
@@ -497,6 +560,7 @@ describe('the lifecycle view', () => {
         sign_bidirectional_count: 0,
         signature_responded_count: 0,
         respond_bidirectional_count: 1,
+        destination: null,
         events: [
           {
             id: 7,

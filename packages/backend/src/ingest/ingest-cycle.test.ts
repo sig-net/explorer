@@ -5,6 +5,7 @@ import {
   type RequestCellWire,
   textWithoutUrlCredentials,
 } from '@sig-net/explorer-api'
+import { PREPROD_REQUEST_CELL_WIRE } from '@sig-net/explorer-api/testing'
 import { MIDNIGHT_NETWORKS, type SignetContractEvent } from '@sig-net/explorer-lib'
 import {
   indexedSignetContractEvent,
@@ -538,6 +539,7 @@ describe('the ingest cycle', () => {
         sign_bidirectional_count: 1,
         signature_responded_count: 1,
         respond_bidirectional_count: 1,
+        destination: null,
       },
     ])
     expect(await callersOf()).toEqual([{ request_id: REQUEST_A_HEX, caller: CALLER_1_HEX }])
@@ -823,6 +825,7 @@ describe('the ingest cycle', () => {
         sign_bidirectional_count: 0,
         signature_responded_count: 1,
         respond_bidirectional_count: 0,
+        destination: null,
       },
     ])
     expect(await callersOf()).toEqual([])
@@ -838,6 +841,7 @@ describe('the ingest cycle', () => {
         sign_bidirectional_count: 1,
         signature_responded_count: 1,
         respond_bidirectional_count: 0,
+        destination: null,
       },
     ])
     expect(await callersOf()).toEqual([{ request_id: REQUEST_A_HEX, caller: CALLER_1_HEX }])
@@ -1477,5 +1481,51 @@ describe('the ingest reads a request cell the transcript lacks from the contract
     expect(requestIdHex(calculateRequestId(served.inspection.request))).toBe(
       LOCAL_TRON_REQUEST_ID_HEX,
     )
+    expect(await requestsOf()).toMatchObject([{ destination: 'tron' }])
+  })
+
+  it('the destination is that of the first notification whose entry holds a cell', async () => {
+    const placed = [
+      at(1002, notification(1, REQUEST_A, CALLER_1)),
+      at(1004, notification(2, REQUEST_A, CALLER_1)),
+      at(1005, notification(3, REQUEST_A, CALLER_1)),
+      at(1006, notification(4, REQUEST_A, CALLER_1)),
+    ]
+    const [, failedEntry, evm, tron] = placed.map((event) => sourceEventOf(event).source)
+    if (failedEntry === undefined || evm === undefined || tron === undefined) {
+      throw new Error('four events are placed')
+    }
+    const inspect: InspectTransaction = (raw, notifications) => ({
+      callChains: [],
+      requests: Object.fromEntries(
+        notifications.map(({ source }) => [
+          String(source.id),
+          raw === rawOf(failedEntry.transactionHash)
+            ? { failed: 'no record' }
+            : {
+                cell:
+                  raw === rawOf(evm.transactionHash)
+                    ? PREPROD_REQUEST_CELL_WIRE
+                    : raw === rawOf(tron.transactionHash)
+                      ? LOCAL_TRON_REQUEST_CELL
+                      : null,
+              },
+        ]),
+      ),
+    })
+
+    const source = chainOf(1010, placed)
+
+    expect(await cycle(source, { maxRange: 4 }, inspect)).toMatchObject({
+      kind: 'stored',
+      events: 2,
+    })
+    expect(await requestsOf()).toMatchObject([{ request_id: REQUEST_A_HEX, destination: null }])
+
+    expect(await cycle(source, { maxRange: 4 }, inspect)).toMatchObject({
+      kind: 'stored',
+      events: 2,
+    })
+    expect(await requestsOf()).toMatchObject([{ request_id: REQUEST_A_HEX, destination: 'evm' }])
   })
 })
