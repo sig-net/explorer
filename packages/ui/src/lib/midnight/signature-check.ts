@@ -3,7 +3,7 @@ import {
   signBidirectionalEventToSignedEvmTransaction,
   type SignatureRespondedEvent,
   type SignBidirectionalEvent,
-  verifySignatureRespondedEvent,
+  verifyEvmSignatureRespondedEvent,
 } from '@sig-net/midnight'
 
 import { deriveRequestSigningKey, type RequestSigningKey } from '@/lib/midnight/request-signing-key'
@@ -40,7 +40,7 @@ export function checkSignature(
   if (request.keyVersion !== SIGNET_DEFAULT_KEY_VERSION) {
     return { status: 'unsupported-key-version', keyVersion: request.keyVersion }
   }
-  if (!verifySignatureRespondedEvent(request, response, signingKey.evmAddress)) {
+  if (!verifyEvmSignatureRespondedEvent(request, response, signingKey.evmAddress)) {
     return { status: 'invalid', signingKey }
   }
   const { hash, serialized } = signBidirectionalEventToSignedEvmTransaction(request, response)

@@ -1,9 +1,6 @@
+import { urlWithoutCredentials } from '@sig-net/explorer-api'
 import { normaliseContractAddressHex, type SignetContractRole } from '@sig-net/explorer-lib'
-import {
-  type IndexedSignetMiscEvent,
-  redactUrlQuery,
-  signetEventSourceFromIndexer,
-} from '@sig-net/midnight'
+import { type IndexedSignetMiscEvent, signetEventSourceFromIndexer } from '@sig-net/midnight'
 import { z } from 'zod'
 
 import type {
@@ -64,7 +61,7 @@ export function createIndexerSource({
       })
       if (!response.ok) {
         throw new Error(
-          `the indexer answered HTTP ${String(response.status)} for ${redactUrlQuery(queryUrl)}`,
+          `the indexer answered HTTP ${String(response.status)} for ${urlWithoutCredentials(queryUrl)}`,
         )
       }
       const body = validated(graphqlResponseSchema, await response.json())
@@ -226,8 +223,9 @@ function withDeadline<T>(
 }
 
 /**
- * `message` with `url` and each value of its query string masked, in every form a server may echo
- * a value: as `url` writes it, as a URL parser serialises it, decoded, and percent encoded.
+ * `message` with `url` cut by `urlWithoutCredentials` and each value of its query string masked, in
+ * every form a server may echo a value: as `url` writes it, as a URL parser serialises it, decoded,
+ * and percent encoded.
  */
 function withoutQueryString(url: string, message: string): string {
   const forms = new Set<string>()
@@ -250,7 +248,7 @@ function withoutQueryString(url: string, message: string): string {
     forms.add(form.replaceAll(/%[0-9a-f]{2}/gi, (escape) => escape.toUpperCase()))
   }
   forms.delete('')
-  let masked = message.replaceAll(url, redactUrlQuery(url))
+  let masked = message.replaceAll(url, urlWithoutCredentials(url))
   // The longest form first, so that a form holding another is masked whole.
   for (const form of [...forms].sort((a, b) => b.length - a.length)) {
     masked = masked.replaceAll(form, 'REDACTED')

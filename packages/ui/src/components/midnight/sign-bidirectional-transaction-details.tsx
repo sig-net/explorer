@@ -1,4 +1,5 @@
 import type { ContractCallNode, InspectedSignBidirectionalEvent } from '@sig-net/explorer-api'
+import { isTronRequest } from '@sig-net/midnight'
 import { Fragment } from 'react'
 
 import { useMidnight } from '@/components/contexts/MidnightContext'
@@ -60,6 +61,8 @@ export function SignBidirectionalTransactionDetails({
       <h4 className="font-bold">Request at Path in Caller</h4>
       {request === null ? (
         <p className="text-muted-foreground">The transaction stores no request at this path</p>
+      ) : isTronRequest(request) ? (
+        <p className="text-muted-foreground">The details of a Tron request are not available</p>
       ) : (
         <>
           <DetailList>

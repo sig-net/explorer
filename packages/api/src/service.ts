@@ -1,9 +1,9 @@
 import type { SignBidirectionalLifecycle } from '@sig-net/explorer-lib'
 import type {
+  AnySignBidirectionalEvent,
   decodeEvmType2SignBidirectionalEvent,
   MidnightNetwork,
   RequestIdHex,
-  SignBidirectionalEvent,
 } from '@sig-net/midnight'
 
 /**
@@ -123,7 +123,7 @@ export type SignBidirectionalInspection =
        * The request record the caller's transcript writes under the notified request id, or null
        * when the transaction holds no such write.
        */
-      readonly request: SignBidirectionalEvent | null
+      readonly request: AnySignBidirectionalEvent | null
       /** The cell `request` is decoded from, which is the form the record crosses the wire in. */
       readonly requestCell: RequestCell | null
     }
