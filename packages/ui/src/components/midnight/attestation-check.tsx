@@ -18,6 +18,7 @@ const SUCCESS = 'text-success-600 dark:text-success-400'
 const OUTPUT_SOURCE_LABELS: Record<AttestedOutputSource, string> = {
   'mpc-cache': 'the MPC output cache',
   'evm-node': 'a trace of the transaction on the EVM node',
+  'tron-node': 'the solidified receipt of the transaction on the Tron node',
 }
 
 function ResponseKey({ responseKey }: { responseKey: string }) {

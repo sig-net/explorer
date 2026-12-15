@@ -21,7 +21,8 @@ import {
 import { evmRpcUrl } from '@/lib/midnight/evm-transaction-status'
 import { loadMpcCachedOutput } from '@/lib/midnight/mpc-output-cache'
 import type { MidnightNetworkConfig } from '@/lib/midnight/network'
-import { checkSignature } from '@/lib/midnight/signature-check'
+import { checkEvmSignature } from '@/lib/midnight/evm-signature-check'
+import { checkTronSignature } from '@/lib/midnight/tron-signature-check'
 
 export type AttestationChecksState =
   | { readonly status: 'loading' }
@@ -124,7 +125,7 @@ async function recoverExecution(
   }
   try {
     return {
-      status: 'traced',
+      status: 'evm-traced',
       request,
       transactionOutput: await traceFirst(rpcUrl, signedTransactionHashes),
     }
@@ -170,17 +171,26 @@ export function useLifecycleVerification(
         'failed' in inspection || inspection.request === null ? [] : [inspection.request],
       )
       const evmRequests = requests.filter(isEvmRequest)
+      const tronRequests = requests.filter(isTronRequest)
       const signedTransactionHashes = new Map<number, string>()
+      const validSignatureResponseIds = new Set<number>()
       for (const { record, source } of signatureRespondedEvents) {
         for (const request of evmRequests) {
-          const check = checkSignature(mpcRootPublicKey, request, record)
+          const check = checkEvmSignature(mpcRootPublicKey, request, record)
           if (check.status === 'valid') {
             signedTransactionHashes.set(source.id, check.evmTransactionHash)
+            validSignatureResponseIds.add(source.id)
             break
           }
         }
+        if (
+          tronRequests.some(
+            (request) => checkTronSignature(mpcRootPublicKey, request, record).status === 'valid',
+          )
+        ) {
+          validSignatureResponseIds.add(source.id)
+        }
       }
-      const validSignatureResponseIds = new Set(signedTransactionHashes.keys())
       settle({ validSignatureResponseIds, attestationChecks: { status: 'loading' } })
 
       const callerAddress = signBidirectionalEvents[0]?.record.callerAddress
