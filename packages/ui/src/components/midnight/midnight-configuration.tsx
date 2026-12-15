@@ -37,6 +37,7 @@ const CONFIG_FIELDS: readonly ConfigField[] = [
   { key: 'ethereumMainnetRpcUrl', label: 'Ethereum Mainnet RPC URL' },
   { key: 'ethereumSepoliaRpcUrl', label: 'Ethereum Sepolia RPC URL' },
   { key: 'mpcOutputCacheUrl', label: 'MPC Output Cache URL' },
+  { key: 'tronNodeUrl', label: 'Tron Node URL' },
 ]
 
 export function MidnightConfiguration() {

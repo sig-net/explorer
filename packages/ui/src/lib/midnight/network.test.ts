@@ -9,6 +9,7 @@ import {
   parseMidnightEvmRpcEnv,
   parseMidnightNetwork,
   parseMidnightMpcEnv,
+  parseMidnightTronNodeEnv,
   parseMidnightUndeployedEnv,
   parseMpcRootPublicKey,
 } from './network'
@@ -62,6 +63,38 @@ test('an EVM RPC env value that is not an http or https URL names its variable',
   expect(() =>
     parseMidnightEvmRpcEnv({ VITE_MIDNIGHT_ETHEREUM_MAINNET_RPC_URL: 'wss://mainnet.example' }),
   ).toThrow('Invalid VITE_MIDNIGHT_ETHEREUM_MAINNET_RPC_URL')
+})
+
+test.each([
+  [MidnightNetwork.Mainnet, 'https://api.trongrid.io'],
+  [MidnightNetwork.Preview, 'https://nile.trongrid.io'],
+  [MidnightNetwork.Preprod, 'https://nile.trongrid.io'],
+  [MidnightNetwork.Undeployed, ''],
+] as const)('the Tron node of %s is %j while its variable is unset', (network, tronNodeUrl) => {
+  expect(parseMidnightTronNodeEnv({}, network)).toEqual({ tronNodeUrl })
+})
+
+test.each([
+  [MidnightNetwork.Mainnet, 'VITE_MIDNIGHT_MAINNET_TRON_NODE_URL'],
+  [MidnightNetwork.Preview, 'VITE_MIDNIGHT_PREVIEW_TRON_NODE_URL'],
+  [MidnightNetwork.Preprod, 'VITE_MIDNIGHT_PREPROD_TRON_NODE_URL'],
+  [MidnightNetwork.Undeployed, 'VITE_MIDNIGHT_UNDEPLOYED_TRON_NODE_URL'],
+] as const)('the Tron node of %s is read from %s', (network, name) => {
+  expect(parseMidnightTronNodeEnv({ [name]: ' http://127.0.0.1:8090 ' }, network)).toEqual({
+    tronNodeUrl: 'http://127.0.0.1:8090',
+  })
+  expect(() => parseMidnightTronNodeEnv({ [name]: '127.0.0.1:8090' }, network)).toThrow(
+    `Invalid ${name}`,
+  )
+})
+
+test("a network's Tron node variable leaves the other networks' nodes standing", () => {
+  expect(
+    parseMidnightTronNodeEnv(
+      { VITE_MIDNIGHT_PREPROD_TRON_NODE_URL: 'https://tron.example' },
+      MidnightNetwork.Preview,
+    ),
+  ).toEqual({ tronNodeUrl: 'https://nile.trongrid.io' })
 })
 
 const LOCAL_MPC_ROOT_PUBLIC_KEY =

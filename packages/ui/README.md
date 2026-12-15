@@ -31,11 +31,15 @@ build. Restart `yarn dev:ui` after editing it, or let it restart on its own when
 | `VITE_MIDNIGHT_DEFAULT_NETWORK`                | The network the app opens on: `undeployed`, `preview`, `preprod` or `mainnet`. `preprod` when unset    |
 | `VITE_MIDNIGHT_PREVIEW_MPC_ROOT_PUBLIC_KEY`    | Preview's MPC root public key. The key the SDK publishes when unset                                    |
 | `VITE_MIDNIGHT_PREVIEW_MPC_OUTPUT_CACHE_URL`   | Preview's MPC output cache. The URL the SDK publishes when unset                                       |
+| `VITE_MIDNIGHT_PREVIEW_TRON_NODE_URL`          | Preview's Tron node, a java-tron HTTP API. Nile's TronGrid (`https://nile.trongrid.io`) when unset     |
 | `VITE_MIDNIGHT_PREPROD_MPC_ROOT_PUBLIC_KEY`    | Preprod's MPC root public key. The key the SDK publishes when unset                                    |
 | `VITE_MIDNIGHT_PREPROD_MPC_OUTPUT_CACHE_URL`   | Preprod's MPC output cache. The URL the SDK publishes when unset                                       |
+| `VITE_MIDNIGHT_PREPROD_TRON_NODE_URL`          | Preprod's Tron node, a java-tron HTTP API. Nile's TronGrid (`https://nile.trongrid.io`) when unset     |
 | `VITE_MIDNIGHT_MAINNET_MPC_ROOT_PUBLIC_KEY`    | Mainnet's MPC root public key. The key the SDK publishes when unset                                    |
 | `VITE_MIDNIGHT_MAINNET_MPC_OUTPUT_CACHE_URL`   | Mainnet's MPC output cache. The URL the SDK publishes when unset                                       |
+| `VITE_MIDNIGHT_MAINNET_TRON_NODE_URL`          | Mainnet's Tron node, a java-tron HTTP API. TronGrid (`https://api.trongrid.io`) when unset             |
 | `VITE_MIDNIGHT_UNDEPLOYED_MPC_ROOT_PUBLIC_KEY` | A local `undeployed` stack's MPC root public key, which every stack generates afresh. Empty when unset |
+| `VITE_MIDNIGHT_UNDEPLOYED_TRON_NODE_URL`       | A local `undeployed` stack's Tron node, a java-tron HTTP API. Empty when unset                         |
 | `VITE_MIDNIGHT_ETHEREUM_MAINNET_RPC_URL`       | The EVM RPC endpoint for Ethereum mainnet. A keyless public node when unset                            |
 | `VITE_MIDNIGHT_ETHEREUM_SEPOLIA_RPC_URL`       | The EVM RPC endpoint for Sepolia. A keyless public node when unset                                     |
 
@@ -192,12 +196,14 @@ comes without its query string. The section says so when the backend does not se
 cannot be reached or is not configured.
 
 Below it are the fields the browser itself reads with, editable: MPC Root Public Key, Ethereum
-Mainnet RPC URL, Ethereum Sepolia RPC URL and MPC Output Cache URL. Their defaults come from
-`packages/ui/src/lib/midnight/network.ts`: the SDK's published values where there are any, the
-variables above, and keyless public EVM nodes. Edits live in memory, per network, until the page
-reloads, and Reset Defaults drops them. The popover marks the MPC root public key invalid while it
-is not a key: any spelling the SDK accepts (SEC1 hex, compressed or uncompressed, or NEAR's
-`secp256k1:<base58>`) is valid.
+Mainnet RPC URL, Ethereum Sepolia RPC URL, MPC Output Cache URL and Tron Node URL. Their defaults
+come from `packages/ui/src/lib/midnight/network.ts`: the SDK's published values where there are any,
+the variables above, keyless public EVM nodes, and TronGrid's public Tron nodes. A Tron request
+names no Tron network, so its transaction is read from the Tron node of the selected Midnight
+network, and an empty Tron Node URL means that no Tron node is asked. Edits live in memory, per
+network, until the page reloads, and Reset Defaults drops them. The popover marks the MPC root
+public key invalid while it is not a key: any spelling the SDK accepts (SEC1 hex, compressed or
+uncompressed, or NEAR's `secp256k1:<base58>`) is valid.
 
 ### WebAssembly and bundle weight
 
