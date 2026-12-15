@@ -3,9 +3,14 @@ import { type MidnightNetwork, SignetEventName } from '@sig-net/midnight'
 import { sql } from 'kysely'
 
 import type { ExplorerDatabase } from '../db/database.ts'
-import { type NetworkDatabase, networkDb, type StoredInspection } from '../db/schema.ts'
+import {
+  type NetworkDatabase,
+  networkDb,
+  type StoredInspection,
+  storedRequestDestination,
+} from '../db/schema.ts'
 import type { InspectedNotification } from '../inspection/sign-bidirectional-transaction-inspection.ts'
-import type { MidnightSource } from '../source/port.ts'
+import { type MidnightSource, UnservedContractStateError } from '../source/port.ts'
 import {
   type InspectTransaction,
   recomputeRequests,
@@ -17,11 +22,12 @@ import {
  * Inspects again, oldest first, each stored transaction of `network` that holds raw bytes, with its
  * stored sign bidirectional events, and rewrites its inspection and the `requests` rows of the ids
  * its events declare, each transaction in a database transaction of its own. A notification the
- * new inspection leaves with a null cell keeps the cell its stored entry holds. Events, callers, the
- * cursor and raw bytes stay as they are.
+ * new inspection leaves with a null cell keeps the cell its stored entry holds. A caller's state the
+ * source does not serve leaves the cell null. Events, callers, the cursor and raw bytes stay as
+ * they are.
  *
- * @throws {Error} When the source rejects, naming how many transactions were rewritten before: those
- *   stay rewritten, and a second run takes up the rest.
+ * @throws {Error} When the source fails to answer, naming how many transactions were rewritten
+ *   before: those stay rewritten, and a second run takes up the rest.
  */
 export async function reinspectNetwork(
   deps: ReinspectNetworkDependencies,
@@ -108,9 +114,9 @@ async function storedTransactionsAfter(
 }
 
 /**
- * The inspection of `transaction`'s raw bytes, completed from its callers' states.
+ * The inspection of `transaction`'s raw bytes, completed from the callers' states the source serves.
  *
- * @throws When the source rejects.
+ * @throws When the source fails to answer.
  */
 async function freshInspectionOf(
   tables: NetworkDatabase,
@@ -146,13 +152,20 @@ async function freshInspectionOf(
     transaction.raw.toString('hex'),
     notifications,
     inspect,
-    (contractAddress) => source.contractStateAfter(hash, contractAddress),
+    (contractAddress) =>
+      source.contractStateAfter(hash, contractAddress).catch((error: unknown) => {
+        if (error instanceof UnservedContractStateError) {
+          return null
+        }
+        throw error
+      }),
   )
 }
 
 /**
  * Stores `fresh`, keeping the stored cells it would lose, and recomputes the `requests` rows of
- * the ids the transaction's events declare when the stored inspection changes.
+ * the ids the transaction's events declare: all of them when the stored inspection changes, else
+ * those whose stored destination disagrees with the stored inspections.
  */
 async function writeInspection(
   tables: NetworkDatabase,
@@ -178,22 +191,24 @@ async function writeInspection(
       .where(sql<boolean>`inspection IS DISTINCT FROM ${json}::jsonb`)
       .executeTakeFirst()
     const changed = updated.numUpdatedRows > 0n
-    if (changed) {
-      const declared = await database
-        .selectFrom('events')
-        .select('request_id')
-        .distinct()
-        .where('transaction_hash', '=', transaction.hash)
-        .where('request_id', 'is not', null)
-        .$narrowType<{ request_id: string }>()
-        .execute()
-      if (declared.length > 0) {
-        await recomputeRequests(
-          database,
-          network,
-          declared.map(({ request_id }) => request_id),
+    let declared = database
+      .selectFrom('events')
+      .select('events.request_id')
+      .distinct()
+      .where('events.transaction_hash', '=', transaction.hash)
+      .where('events.request_id', 'is not', null)
+      .$narrowType<{ request_id: string }>()
+    if (!changed) {
+      declared = declared
+        .innerJoin('requests', 'requests.request_id', 'events.request_id')
+        .where(
+          (eb) =>
+            sql<boolean>`${eb.ref('requests.destination')} IS DISTINCT FROM ${storedRequestDestination(network, eb.ref('requests.request_id'))}`,
         )
-      }
+    }
+    const requestIds = (await declared.execute()).map(({ request_id }) => request_id)
+    if (requestIds.length > 0) {
+      await recomputeRequests(database, network, requestIds)
     }
     return { changed, inspection }
   })

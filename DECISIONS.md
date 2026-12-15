@@ -55,9 +55,11 @@ Each `requests` row carries `destination`, the chain its request targets (`evm`,
 which the destination filter of the list reads and which an index on `(destination,
 first_event_id)` serves. One SQL function of each network's schema, `request_destination`, made by
 the migration `0002_request_destination.sql`, holds the rule: the tag atom of the request cell of
-the first sign bidirectional event, by event id, whose stored inspection entry holds a cell, `evm`
-for an empty atom, `tron` for `01`, and null for anything else. The ingest writes the column with it
-in the statement that writes the row, and the migration fills the rows stored before it with it.
+the first sign bidirectional event, by event id, whose stored inspection entry holds a cell of a tag
+the API's decoder reads, `evm` for an empty or `00` atom and `tron` for `01`, and null when no event
+has one. A cell of another tag is passed over, as the API passes over a record it cannot decode. The
+ingest writes the column with it in the statement that writes the row, the migration fills the rows
+stored before it with it, and `reinspect-network` rewrites a row whose column disagrees with it.
 
 Why a database function: the migration that fills the stored rows can only run SQL, and a second
 copy of the rule in application code would drift from the first. Why the rule reads the tag, never
@@ -244,7 +246,9 @@ its own, which rewrites its inspection and recomputes the `requests` rows of the
 events declare. Where the new inspection gives a notification a null cell and the stored one holds
 a cell, the stored cell stays. A new cell and a new failure replace what is stored. The process
 prints how many transactions it inspected, how many it changed and how many notifications are left
-with a null cell, and exits 0. A source that fails exits 1 and leaves the transactions already
+with a null cell, and exits 0. A caller's state the indexer answers that it does not serve (no
+such transaction, or a null state) leaves that notification's cell null, counted among them, and
+the run goes on. A source that fails to answer exits 1 and leaves the transactions already
 rewritten as they are, and the command is run again. A network the configuration does not name
 exits 1 and opens nothing. It is a command line of the process alone: no HTTP route triggers it.
 
@@ -256,7 +260,10 @@ destination the other had changed, so the command is safe beside a running backe
 Why: a request stored before the backend could read it (a Tron request, before the backend knew
 Tron) is repaired with no wipe and no reindex. A cell read from a contract's state cannot be read
 again once the indexer no longer serves that state, and a stored cell passed the decoder when it
-was stored, so a run never loses one.
+was stored, so a run never loses one. An indexer that has dropped the state of one old transaction would
+otherwise stop every run at that transaction, and no newer one would ever be inspected again. The
+ingest fails its cycle on the same answer, since it reads the state of a transaction the indexer has
+just served.
 
 This would change if inspections were versioned and the ingest repaired old ones by itself.
 

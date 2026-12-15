@@ -4,7 +4,7 @@ import { SignetEventName } from '@sig-net/midnight'
 import { describe, expect, it } from 'vitest'
 
 import { createInMemoryMidnightSource, type InMemoryBlock } from './in-memory.ts'
-import type { SourceSignetEvent } from './port.ts'
+import { type SourceSignetEvent, UnservedContractStateError } from './port.ts'
 
 const GENESIS_HASH = '00'.repeat(32)
 const REQUEST_ID = new Uint8Array(32).fill(0xa1)
@@ -122,8 +122,8 @@ describe('the in-memory source', () => {
     expect(await source.contractStateAfter(withActions, `0x${acting.toUpperCase()}`)).toBe('bb01')
     expect(await source.contractStateAfter(withActions, untouched)).toBeNull()
     expect(await source.contractStateAfter(withoutActions, acting)).toBeNull()
-    await expect(source.contractStateAfter('e2'.repeat(32), acting)).rejects.toThrow(
-      'the in-memory source holds no transaction',
-    )
+    const unheld = source.contractStateAfter('e2'.repeat(32), acting)
+    await expect(unheld).rejects.toThrow('the in-memory source holds no transaction')
+    await expect(unheld).rejects.toBeInstanceOf(UnservedContractStateError)
   })
 })

@@ -1,22 +1,19 @@
 -- A request's destination is that of the first sign bidirectional event, by id, whose stored
--- inspection entry holds a cell: `evm` for an empty tag atom, `tron` for `01`, null otherwise. The
--- body binds to this schema's tables when the function is made.
+-- inspection entry holds a cell of a tag the API's `decodeRequestCell` reads: `evm` for an empty or
+-- `00` tag atom, `tron` for `01`, and null when no event has one. The body binds to this schema's
+-- tables when the function is made.
 CREATE FUNCTION request_destination(request_id text) RETURNS text
 LANGUAGE sql STABLE
 RETURN (
-  SELECT
-    CASE request_inspection.entry -> 'cell' -> 'value' ->> 4
-      WHEN '' THEN 'evm'
-      WHEN '01' THEN 'tron'
-    END
+  SELECT CASE request_cell.tag WHEN '01' THEN 'tron' ELSE 'evm' END
   FROM events
   JOIN transactions ON transactions.hash = events.transaction_hash
   CROSS JOIN LATERAL (
-    SELECT transactions.inspection -> 'requests' -> events.id::text AS entry
-  ) AS request_inspection
+    SELECT transactions.inspection -> 'requests' -> events.id::text -> 'cell' -> 'value' ->> 4 AS tag
+  ) AS request_cell
   WHERE events.request_id = request_destination.request_id
     AND events.name = 'SignBidirectionalEvent'
-    AND jsonb_typeof(request_inspection.entry -> 'cell') = 'object'
+    AND request_cell.tag IN ('', '00', '01')
   ORDER BY events.id
   LIMIT 1
 );

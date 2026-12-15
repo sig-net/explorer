@@ -1,5 +1,6 @@
 import {
   EXPLORER_SYNC_STATES,
+  lifecycleDestinationOf,
   lifecycleFromWire,
   lifecycleToWire,
   lifecycleWireSchema,
@@ -214,6 +215,57 @@ describe('the migration 0002_request_destination.sql', () => {
       [requestIdOf('a4'), null],
       [requestIdOf('a5'), 'tron'],
     ])
+  })
+
+  it('agrees with the API on a 00 tag atom and on a cell of an unknown tag', async () => {
+    const cellTagged = (tag: string): RequestCellWire => ({
+      ...PREPROD_REQUEST_CELL_WIRE,
+      value: PREPROD_REQUEST_CELL_WIRE.value.map((atom, index) => (index === 4 ? tag : atom)),
+    })
+    const caller = new Uint8Array(32).fill(0xc0)
+    const requestIdOf = (byte: string): string => byte.repeat(32)
+    const notifications = [
+      notificationEvent(1, Buffer.from(requestIdOf('b1'), 'hex'), caller, 1),
+      notificationEvent(2, Buffer.from(requestIdOf('b2'), 'hex'), caller, 2),
+      notificationEvent(3, Buffer.from(requestIdOf('b2'), 'hex'), caller, 3),
+      notificationEvent(4, Buffer.from(requestIdOf('b3'), 'hex'), caller, 4),
+    ]
+    const cells = [cellTagged('00'), cellTagged('ff'), PREPROD_REQUEST_CELL_WIRE, cellTagged('ff')]
+    await migrateNetworkSchema(database.db, PREPROD)
+    await seedNetworkEvents(
+      database.db,
+      PREPROD,
+      notifications,
+      new Map(
+        notifications.map(({ source }, index) => [
+          source.transactionHash,
+          { callChains: [], requests: { [String(source.id)]: { cell: cells[index] ?? null } } },
+        ]),
+      ),
+    )
+
+    const rows = await networkDb(database.db, PREPROD)
+      .selectFrom('lifecycle')
+      .selectAll()
+      .orderBy('first_event_id')
+      .execute()
+
+    expect(rows.map((row) => [row.request_id, row.destination])).toEqual([
+      [requestIdOf('b1'), 'evm'],
+      [requestIdOf('b2'), 'evm'],
+      [requestIdOf('b3'), null],
+    ])
+    for (const row of rows) {
+      const lifecycle = lifecycleFromWire(
+        lifecycleWireSchema.parse({
+          requestId: row.request_id,
+          firstEventId: row.first_event_id,
+          destination: row.destination,
+          events: row.events,
+        }),
+      )
+      expect(lifecycleDestinationOf(lifecycle.signBidirectionalEvents)).toBe(row.destination)
+    }
   })
 
   it('the store refuses a destination outside the closed set', async () => {
