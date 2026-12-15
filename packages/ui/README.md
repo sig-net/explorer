@@ -466,7 +466,8 @@ attestation, and an executed one whose transaction returns nothing. The bytes co
   Signet signer's address, not the responder's. The SDK's `MpcOutputCacheReader` reads it
   (`packages/ui/src/lib/midnight/mpc-output-cache.ts`) from the MPC Output Cache URL in the
   configuration, which defaults to the network's `VITE_MIDNIGHT_*_MPC_OUTPUT_CACHE_URL` variable,
-  then to the one the SDK publishes for the network, and is empty where neither gives one. The bytes come serialised, so this route shows no decoded output.
+  then to the one the SDK publishes for the network, and is empty where neither gives one. The
+  bytes come serialised, so this route shows no decoded output.
 - A trace of the transaction. The signed transaction's hash comes from the valid signature
   responses, and its top call frame is read with `debug_traceTransaction` from the EVM RPC endpoint
   configured for the request's chain (`packages/ui/src/lib/midnight/evm-transaction-output.ts`).
