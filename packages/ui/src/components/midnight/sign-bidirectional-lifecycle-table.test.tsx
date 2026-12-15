@@ -4,9 +4,13 @@ import type {
   InspectedSignBidirectionalLifecycle,
 } from '@sig-net/explorer-api'
 import { notificationEvent, responseEvent } from '@sig-net/explorer-lib/testing'
-import { createInMemoryExplorerService } from '@sig-net/explorer-api/testing'
+import {
+  createInMemoryExplorerService,
+  EXPLORER_SEED_CASES,
+  explorerSeed,
+} from '@sig-net/explorer-api/testing'
 import { MIDNIGHT_NETWORKS } from '@sig-net/explorer-lib'
-import { bytesToHex, SignetEventName } from '@sig-net/midnight'
+import { bytesToHex, MidnightNetwork, SignetEventName } from '@sig-net/midnight'
 import {
   RouterProvider,
   createMemoryHistory,
@@ -273,6 +277,32 @@ test('the filter button carries the number of active filters while there are any
     />,
   )
   expect(screen.getByText('active filters').elements()).toHaveLength(0)
+})
+
+test('the destination cell names Ethereum, Tron, or nothing for a request whose record was not read', async () => {
+  const { lifecycles } = await createInMemoryExplorerService(explorerSeed).lifecycles(
+    MidnightNetwork.Preprod,
+  )
+  const seeded = (requestId: string) => {
+    const lifecycle = lifecycles.find((candidate) => candidate.requestId === requestId)
+    if (lifecycle === undefined) {
+      throw new Error(`expected the seed to hold ${requestId}`)
+    }
+    return lifecycle
+  }
+  const screen = await renderWithRows([
+    seeded(EXPLORER_SEED_CASES.completeRequestId),
+    seeded(EXPLORER_SEED_CASES.tronRequestId),
+    seeded(EXPLORER_SEED_CASES.notInspectedRequestId),
+  ])
+  await expect.element(screen.getByText('Tron', { exact: true })).toBeInTheDocument()
+  const column = [...document.querySelectorAll('thead tr:first-child > th')].findIndex(
+    (header) => header.textContent === 'Destination',
+  )
+  const cells = [...document.querySelectorAll('tbody tr')].map(
+    (row) => row.children[column]?.textContent,
+  )
+  expect(cells).toEqual(['Ethereum', 'Tron', ''])
 })
 
 test('verifies a signature against the request the lifecycle carries', async () => {
