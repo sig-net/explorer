@@ -105,23 +105,28 @@ const EVM_RPC_DEFAULTS = parseMidnightEvmRpcEnv(EXPLORER_ENV)
 
 export type MidnightUndeployedEnv = Pick<
   ImportMetaEnv,
-  'VITE_MIDNIGHT_UNDEPLOYED_MPC_ROOT_PUBLIC_KEY'
+  'VITE_MIDNIGHT_UNDEPLOYED_MPC_ROOT_PUBLIC_KEY' | 'VITE_MIDNIGHT_UNDEPLOYED_MPC_OUTPUT_CACHE_URL'
 >
 
 /**
- * Reads the undeployed network's MPC root public key, which every local stack generates afresh.
- * An unset or empty variable yields an empty string.
+ * Reads the undeployed network's MPC root public key, which every local stack generates afresh,
+ * and its MPC output cache URL. An unset or empty variable yields an empty string.
  *
- * @throws {Error} When a set variable is not a valid key.
+ * @throws {Error} When a set variable is not a valid key or http URL.
  */
 export function parseMidnightUndeployedEnv(
   env: MidnightUndeployedEnv,
-): Pick<MidnightNetworkConfig, 'mpcRootPublicKey'> {
+): Pick<MidnightNetworkConfig, 'mpcRootPublicKey' | 'mpcOutputCacheUrl'> {
   return {
     mpcRootPublicKey: readOptionalEnv(
       env,
       'VITE_MIDNIGHT_UNDEPLOYED_MPC_ROOT_PUBLIC_KEY',
       normaliseSecp256k1PublicKey,
+    ),
+    mpcOutputCacheUrl: readOptionalEnv(
+      env,
+      'VITE_MIDNIGHT_UNDEPLOYED_MPC_OUTPUT_CACHE_URL',
+      normaliseHttpUrl,
     ),
   }
 }
@@ -209,7 +214,6 @@ export const MIDNIGHT_NETWORK_DEFAULTS: Record<MidnightNetwork, MidnightNetworkC
   [MidnightNetwork.Undeployed]: {
     ...parseMidnightUndeployedEnv(EXPLORER_ENV),
     ...EVM_RPC_DEFAULTS,
-    mpcOutputCacheUrl: '',
     ...parseMidnightTronNodeEnv(EXPLORER_ENV, MidnightNetwork.Undeployed),
   },
   [MidnightNetwork.Preview]: {
