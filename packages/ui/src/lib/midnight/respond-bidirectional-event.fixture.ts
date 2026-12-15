@@ -1,11 +1,14 @@
 import { hexToBytes, OutputKind, type RespondBidirectionalEvent } from '@sig-net/midnight'
 
-import { SIGNED_REQUEST_ID, SIGNED_REQUEST_MPC_ROOT_KEY } from './sign-bidirectional-event.fixture'
+import {
+  EVM_SIGNED_REQUEST_ID,
+  EVM_SIGNED_REQUEST_MPC_ROOT_KEY,
+} from './evm-sign-bidirectional-event.fixture'
 
-// Attestations for SIGNED_REQUEST, minted in Node with `attestRespondBidirectional` from
+// Attestations for EVM_SIGNED_REQUEST, minted in Node with `attestRespondBidirectional` from
 // `@sig-net/midnight/testing`, which does not run in a browser.
 
-export const FIXTURE_MPC_ROOT_KEY = SIGNED_REQUEST_MPC_ROOT_KEY
+export const FIXTURE_MPC_ROOT_KEY = EVM_SIGNED_REQUEST_MPC_ROOT_KEY
 
 /** The response key {@link FIXTURE_MPC_ROOT_KEY} derives for the request's sender. */
 export const FIXTURE_RESPONSE_KEY =
@@ -13,7 +16,7 @@ export const FIXTURE_RESPONSE_KEY =
 
 export const FIXTURE_BLOCK_HEIGHT = 9_000_000n
 
-const REQUEST_ID = SIGNED_REQUEST_ID
+const REQUEST_ID = EVM_SIGNED_REQUEST_ID
 
 /** Over the single byte 1: the ERC20 transfer's `true`, Borsh serialised. */
 export const EXECUTED_TRUE_ATTESTATION: RespondBidirectionalEvent = {

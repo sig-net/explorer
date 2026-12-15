@@ -320,17 +320,19 @@ traffic moves to a healthy pod.
 ## What stays in the browser
 
 The browser keeps what needs no Midnight node or indexer: the signature check, the attestation
-check, EVM transaction status, EVM tracing and the MPC output cache. Contract addresses, the source
+check, EVM transaction status, EVM tracing, the Tron transaction status and receipt read from a
+Tron node's solidity API, and the MPC output cache. Contract addresses, the source
 URL and the start block are server configuration, shown in the UI read only. The request list loads
 50 lifecycles, and "Load more" loads the next 50. Search and caller exclusion are answered by the
 backend, Refresh reads the first page again, and a linked request is read by its id. A developer on
 a local `undeployed` stack runs the backend locally.
 
-Why: no public Midnight node or indexer serves a browser, while EVM endpoints still do. The browser
+Why: no public Midnight node or indexer serves a browser, while EVM endpoints and TronGrid's Tron
+nodes still do. The browser
 does not hold the whole history, which at preprod's rate is about 500,000 requests and 1.5 million
 events a year (about 1,400 requests and 4,200 events a day over 3.6 days of preprod, one sample).
 
-This would change if the EVM checks also lost their browser-reachable endpoints.
+This would change if the EVM or Tron checks also lost their browser-reachable endpoints.
 
 ## Tests run against a real PostgreSQL
 

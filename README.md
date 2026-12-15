@@ -11,8 +11,8 @@ The explorer is three parts.
 - **The UI** is a React single-page application, served as static files from GitHub Pages or from
   its own image. It reads Midnight data from the backend alone, through the backend's HTTP API,
   whose URL it takes from `VITE_EXPLORER_API_URL` at build or start time. It checks signatures
-  and attestations itself, and asks EVM RPC nodes and the MPC's output cache directly from the
-  browser for what those checks need.
+  and attestations itself, and asks EVM RPC nodes, Tron nodes and the MPC's output cache directly
+  from the browser for what those checks need.
 - **The backend** is a Node process. For each configured Midnight network it reads the Signet
   contracts' events from an indexer (Blockfrost's, on preprod), inspects the transaction behind
   each request, and stores everything in PostgreSQL. It serves what it stored to the UI as

@@ -1,13 +1,13 @@
 import { expect, test } from 'vitest'
 
 import {
-  SIGNED_REQUEST as REQUEST,
-  SIGNED_REQUEST_EVM_TRANSACTION_HASH as EVM_TRANSACTION_HASH,
-  SIGNED_REQUEST_FOREIGN_RESPONSE as FOREIGN_RESPONSE,
-  SIGNED_REQUEST_MPC_RESPONSE as MPC_RESPONSE,
-  SIGNED_REQUEST_MPC_ROOT_KEY as REQUEST_ROOT_KEY,
-  SIGNED_REQUEST_SIGNING_KEY as SIGNING_KEY,
-} from './sign-bidirectional-event.fixture'
+  EVM_SIGNED_REQUEST as REQUEST,
+  EVM_SIGNED_REQUEST_TRANSACTION_HASH as EVM_TRANSACTION_HASH,
+  EVM_SIGNED_REQUEST_FOREIGN_RESPONSE as FOREIGN_RESPONSE,
+  EVM_SIGNED_REQUEST_MPC_RESPONSE as MPC_RESPONSE,
+  EVM_SIGNED_REQUEST_MPC_ROOT_KEY as REQUEST_ROOT_KEY,
+  EVM_SIGNED_REQUEST_SIGNING_KEY as SIGNING_KEY,
+} from './evm-sign-bidirectional-event.fixture'
 import { checkEvmSignature } from './evm-signature-check'
 
 test('the signature by the request signing key is valid and yields the signed transaction', () => {

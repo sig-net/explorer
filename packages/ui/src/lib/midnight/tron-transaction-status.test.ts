@@ -18,12 +18,9 @@ const HEAD_BLOCK = {
 }
 
 const RECEIPT: unknown = JSON.parse(LOCAL_TRON_SOLIDIFIED_RECEIPT_BODY)
-const FAILED_RECEIPT = {
-  ...(RECEIPT as object),
-  result: 'FAILED',
-  receipt: { result: 'REVERT' },
-  contractResult: [''],
-}
+const FAILED_RECEIPT: unknown = JSON.parse(
+  LOCAL_TRON_SOLIDIFIED_RECEIPT_BODY.replace('"result": "SUCCESS"', '"result": "REVERT"'),
+)
 
 /** Answers the node's solidity routes with these bodies, as a java-tron node does. */
 function stubTronNode(receipt: unknown): void {
