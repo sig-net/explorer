@@ -235,7 +235,8 @@ block stays before its range.
 ## Running it locally
 
 The repository's [README](../../README.md) runs the backend with a local PostgreSQL against
-preprod. In short, from the repository root:
+preprod, and against a local `undeployed` stack of the Midnight examples. In short, from the
+repository root:
 
 ```bash
 yarn db:up
