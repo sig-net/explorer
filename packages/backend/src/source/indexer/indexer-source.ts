@@ -3,12 +3,13 @@ import { normaliseContractAddressHex, type SignetContractRole } from '@sig-net/e
 import { type IndexedSignetMiscEvent, signetEventSourceFromIndexer } from '@sig-net/midnight'
 import { z } from 'zod'
 
-import type {
-  MidnightSource,
-  SourceBlock,
-  SourceBlockId,
-  SourceBlockRange,
-  SourceSignetEvent,
+import {
+  type MidnightSource,
+  type SourceBlock,
+  type SourceBlockId,
+  type SourceBlockRange,
+  type SourceSignetEvent,
+  UnservedContractStateError,
 } from '../port.ts'
 
 export interface IndexerSourceOptions {
@@ -44,7 +45,10 @@ export function createIndexerSource({
 
   const redacted = <T>(work: () => Promise<T>): Promise<T> =>
     work().catch((error: unknown) => {
-      throw new Error(withoutQueryString(queryUrl, reasonOf(error)))
+      const message = withoutQueryString(queryUrl, reasonOf(error))
+      throw error instanceof UnservedContractStateError
+        ? new UnservedContractStateError(message)
+        : new Error(message)
     })
 
   const graphql = <T>(
@@ -157,12 +161,20 @@ export function createIndexerSource({
         })
         const transaction = transactions[0]
         if (transaction === undefined) {
-          throw new Error(`the indexer holds no transaction ${transactionHash}`)
+          throw new UnservedContractStateError(
+            `the indexer holds no transaction ${transactionHash}`,
+          )
         }
-        return (
-          transaction.contractActions.findLast((action) => action.address === address)?.state ??
-          null
-        )
+        const action = transaction.contractActions.findLast((each) => each.address === address)
+        if (action === undefined) {
+          return null
+        }
+        if (action.state === null) {
+          throw new UnservedContractStateError(
+            `the indexer serves no state of contract ${address} after transaction ${transactionHash}`,
+          )
+        }
+        return action.state
       }),
   }
 }
@@ -211,7 +223,9 @@ const blockAtSchema = z.object({
 const rawTransactionSchema = z.object({ transactions: z.array(z.object({ raw: hexSchema })) })
 const contractStatesSchema = z.object({
   transactions: z.array(
-    z.object({ contractActions: z.array(z.object({ address: hashSchema, state: hexSchema })) }),
+    z.object({
+      contractActions: z.array(z.object({ address: hashSchema, state: hexSchema.nullable() })),
+    }),
   ),
 })
 

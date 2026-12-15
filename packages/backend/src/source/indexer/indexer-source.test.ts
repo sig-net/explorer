@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 
+import { UnservedContractStateError } from '../port.ts'
 import { createIndexerSource } from './indexer-source.ts'
 import {
   type ContractEventRow,
@@ -61,7 +62,7 @@ function eventsIndexer(rows: Readonly<Record<string, readonly ContractEventRow[]
 }
 
 /** An indexer whose one transaction holds `contractActions`, in order. */
-function actionsIndexer(contractActions: readonly { address: string; state: string }[]) {
+function actionsIndexer(contractActions: readonly { address: string; state: string | null }[]) {
   return stubIndexer(() => Response.json({ data: { transactions: [{ contractActions }] } }))
 }
 
@@ -188,11 +189,30 @@ describe('createIndexerSource', () => {
     await expect(source().contractStateAfter(TRANSACTION_HASH, CALLER)).resolves.toBeNull()
   })
 
-  it('rejects a contract state for a transaction the indexer does not hold', async () => {
+  it('a transaction the indexer does not hold is an unserved state', async () => {
     stubIndexer(() => Response.json({ data: { transactions: [] } }))
-    await expect(source().contractStateAfter(TRANSACTION_HASH, CALLER)).rejects.toThrow(
-      `the indexer holds no transaction ${TRANSACTION_HASH}`,
+    const read = source().contractStateAfter(TRANSACTION_HASH, CALLER)
+    await expect(read).rejects.toThrow(`the indexer holds no transaction ${TRANSACTION_HASH}`)
+    await expect(read).rejects.toBeInstanceOf(UnservedContractStateError)
+  })
+
+  it('a null state of the action on the contract is an unserved state', async () => {
+    actionsIndexer([
+      { address: CALLER, state: 'bb01' },
+      { address: CALLER, state: null },
+    ])
+    const read = source().contractStateAfter(TRANSACTION_HASH, CALLER)
+    await expect(read).rejects.toThrow(
+      `the indexer serves no state of contract ${CALLER} after transaction ${TRANSACTION_HASH}`,
     )
+    await expect(read).rejects.toBeInstanceOf(UnservedContractStateError)
+  })
+
+  it('a state read the indexer fails to answer is no unserved state', async () => {
+    stubIndexer(() => new Response('bad gateway', { status: 502 }))
+    const read = source().contractStateAfter(TRANSACTION_HASH, CALLER)
+    await expect(read).rejects.toThrow('the indexer answered HTTP 502')
+    await expect(read).rejects.not.toBeInstanceOf(UnservedContractStateError)
   })
 
   it("an answer with errors and no data reports the server's messages", async () => {

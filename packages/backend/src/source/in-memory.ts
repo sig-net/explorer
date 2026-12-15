@@ -1,6 +1,11 @@
 import { normaliseContractAddressHex } from '@sig-net/explorer-lib'
 
-import type { MidnightSource, SourceBlock, SourceSignetEvent } from './port.ts'
+import {
+  type MidnightSource,
+  type SourceBlock,
+  type SourceSignetEvent,
+  UnservedContractStateError,
+} from './port.ts'
 
 /** A {@link MidnightSource} over a chain a test builds and changes. */
 export interface InMemoryMidnightSource extends MidnightSource {
@@ -116,7 +121,9 @@ export function createInMemoryMidnightSource(
             return state?.[1] ?? null
           }
         }
-        throw new Error(`the in-memory source holds no transaction ${transactionHash}`)
+        throw new UnservedContractStateError(
+          `the in-memory source holds no transaction ${transactionHash}`,
+        )
       }),
     appendBlock: append,
     replaceBlock(block: InMemoryBlock): void {

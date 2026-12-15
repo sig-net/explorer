@@ -37,7 +37,11 @@ import {
 } from '../inspection/sign-bidirectional-transaction-inspection.fixture.ts'
 import { createPostgresExplorerService } from '../service/postgres-explorer-service.ts'
 import { createInMemoryMidnightSource } from '../source/in-memory.ts'
-import type { MidnightSource, SourceBlockRange } from '../source/port.ts'
+import {
+  type MidnightSource,
+  type SourceBlockRange,
+  UnservedContractStateError,
+} from '../source/port.ts'
 import {
   type IngestCycleOutcome,
   type IngestCycleSettings,
@@ -539,6 +543,18 @@ describe('the ingest cycle', () => {
       },
     ])
     expect(await callersOf()).toEqual([{ request_id: REQUEST_A_HEX, caller: CALLER_1_HEX }])
+  })
+
+  it('a state the source does not serve fails the cycle', async () => {
+    const source = chainOf(1010, [at(1002, notification(1))])
+    const error = 'the indexer holds no transaction'
+
+    const outcome = await cycle(
+      failingAt(source, 'contractStateAfter', new UnservedContractStateError(error)),
+    )
+
+    expect(outcome).toEqual({ kind: 'failed', error })
+    expect(await transactionsOf()).toEqual([])
   })
 
   it('a failing read leaves the cursor and the tables unchanged', async () => {

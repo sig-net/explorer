@@ -1,6 +1,6 @@
 import { LOCAL_TRON_REQUEST_ID } from '@sig-net/explorer-api/testing'
-import { MIDNIGHT_NETWORKS, type SignetContractEvent } from '@sig-net/explorer-lib'
-import { indexedSignetContractEvent, responseEvent } from '@sig-net/explorer-lib/testing'
+import { MIDNIGHT_NETWORKS } from '@sig-net/explorer-lib'
+import { responseEvent } from '@sig-net/explorer-lib/testing'
 import {
   calculateRequestId,
   hexToBytes,
@@ -10,7 +10,8 @@ import {
   SignetEventName,
 } from '@sig-net/midnight'
 import { sql } from 'kysely'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 
 import { migrateNetworkSchema, wipeNetworkSchema } from '../db/migrate.ts'
 import { networkDb, networkSchemaName, type StoredInspection } from '../db/schema.ts'
@@ -18,13 +19,13 @@ import { createTestDatabase, type TestDatabase } from '../db/testing.ts'
 import { requestCellInContractState } from '../inspection/request-cell-in-contract-state.ts'
 import { inspectTransactionForStorage } from '../inspection/sign-bidirectional-transaction-inspection.ts'
 import {
-  LOCAL_TRON_SIGN_BIDIRECTIONAL_RAW_TRANSACTION_HEX,
   LOCAL_TRON_SIGN_BIDIRECTIONAL_TRANSACTION_HASH,
   LOCAL_TRON_VAULT_ADDRESS_HEX,
   LOCAL_TRON_VAULT_REQUESTS_PATH,
   LOCAL_TRON_VAULT_STATE_AFTER_SIGN_BIDIRECTIONAL_HEX,
 } from '../inspection/sign-bidirectional-transaction-inspection.fixture.ts'
 import { createPostgresExplorerService } from '../service/postgres-explorer-service.ts'
+import { createIndexerSource } from '../source/indexer/indexer-source.ts'
 import type { InMemoryMidnightSource } from '../source/in-memory.ts'
 import type { MidnightSource } from '../source/port.ts'
 import {
@@ -35,11 +36,12 @@ import {
 import { reinspectNetwork } from './reinspect-network.ts'
 import {
   at,
-  blockOf,
   chainOf,
   inspectedWithoutCells,
   type PlacedEvent,
   SETTINGS,
+  tronChainOf,
+  tronNotification,
 } from './testing.ts'
 
 const NETWORK = SETTINGS.network
@@ -64,29 +66,16 @@ afterAll(async () => {
   await database.drop()
 })
 
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
 beforeEach(async () => {
   for (const network of MIDNIGHT_NETWORKS) {
     await wipeNetworkSchema(database.db, network)
   }
   await migrateNetworkSchema(database.db, NETWORK)
 })
-
-/** The Tron vault's notification of the fixtures, as event `id`. */
-function tronNotification(id: number): SignetContractEvent {
-  return indexedSignetContractEvent(
-    id,
-    'signer',
-    SignetEventName.SignBidirectionalEvent,
-    [
-      1,
-      ...hexToBytes(LOCAL_TRON_REQUEST_ID_HEX),
-      ...hexToBytes(LOCAL_TRON_VAULT_ADDRESS_HEX),
-      LOCAL_TRON_VAULT_REQUESTS_PATH.length,
-      ...LOCAL_TRON_VAULT_REQUESTS_PATH,
-    ],
-    0,
-  )
-}
 
 const TRON_NOTIFIED: PlacedEvent = at(
   1002,
@@ -108,22 +97,36 @@ function tronChain(
   placed: readonly PlacedEvent[],
   { holdsState }: { readonly holdsState: boolean },
 ): InMemoryMidnightSource {
-  const chain = chainOf(1010, placed)
-  chain.replaceBlock({
-    ...blockOf(1002, placed),
-    rawTransactions: {
-      [LOCAL_TRON_SIGN_BIDIRECTIONAL_TRANSACTION_HASH]:
-        LOCAL_TRON_SIGN_BIDIRECTIONAL_RAW_TRANSACTION_HEX,
-    },
-    contractStates: holdsState
-      ? {
-          [LOCAL_TRON_SIGN_BIDIRECTIONAL_TRANSACTION_HASH]: {
-            [LOCAL_TRON_VAULT_ADDRESS_HEX]: LOCAL_TRON_VAULT_STATE_AFTER_SIGN_BIDIRECTIONAL_HEX,
-          },
-        }
-      : {},
+  return tronChainOf(1010, placed, {
+    servesStateOf: holdsState ? [LOCAL_TRON_SIGN_BIDIRECTIONAL_TRANSACTION_HASH] : [],
   })
-  return chain
+}
+
+const INDEXER_TOKEN = 'secret-project-id'
+
+const contractStatesRequestSchema = z.object({ variables: z.object({ hash: z.string() }) })
+
+/**
+ * The indexer adaptor over an indexer that answers the contract states query for a transaction
+ * hash with `contractStatesOf`, or with HTTP 502 when it gives null.
+ */
+function indexerSource(
+  contractStatesOf: (hash: string) => readonly unknown[] | null,
+): MidnightSource {
+  vi.stubGlobal('fetch', (_input: unknown, init?: RequestInit) => {
+    const { variables } = contractStatesRequestSchema.parse(JSON.parse(String(init?.body)))
+    const transactions = contractStatesOf(variables.hash)
+    return Promise.resolve(
+      transactions === null
+        ? new Response('bad gateway', { status: 502 })
+        : Response.json({ data: { transactions } }),
+    )
+  })
+  return createIndexerSource({
+    queryUrl: `https://indexer.test/api/v0?project_id=${INDEXER_TOKEN}`,
+    signerContractAddress: SETTINGS.signerContractAddress,
+    responderContractAddress: SETTINGS.responderContractAddress,
+  })
 }
 
 async function ingest(
@@ -252,6 +255,75 @@ describe('reinspectNetwork', () => {
 
     expect(await inspectionsOf()).toMatchObject([{ requests: { '1': { cell: null } } }])
     expect(await requestsOf()).toMatchObject([{ destination: null }])
+  })
+
+  it(
+    'a state the indexer no longer serves never fails the run: its cell stays null and is counted',
+    async () => {
+      const unheld = LOCAL_TRON_SIGN_BIDIRECTIONAL_TRANSACTION_HASH
+      const withNullState = 'f3'.repeat(32)
+      const served = 'f4'.repeat(32)
+      const placed = [
+        at(1002, tronNotification(1), unheld),
+        at(1003, tronNotification(2), withNullState),
+        at(1004, tronNotification(3), served),
+      ]
+      await ingest(tronChainOf(1010, placed, { servesStateOf: [] }), FAILED_BEFORE)
+      const source = indexerSource((hash) => {
+        const vault = { address: LOCAL_TRON_VAULT_ADDRESS_HEX }
+        switch (hash) {
+          case withNullState:
+            return [{ contractActions: [{ ...vault, state: null }] }]
+          case served:
+            return [
+              {
+                contractActions: [
+                  { ...vault, state: LOCAL_TRON_VAULT_STATE_AFTER_SIGN_BIDIRECTIONAL_HEX },
+                ],
+              },
+            ]
+          default:
+            return []
+        }
+      })
+
+      expect(await reinspect(source)).toEqual({ inspected: 3, changed: 3, nullCells: 2 })
+
+      expect(await inspectionsOf()).toMatchObject([
+        { requests: { '1': { cell: null } } },
+        { requests: { '2': { cell: null } } },
+        { requests: { '3': { cell: LOCAL_TRON_REQUEST_CELL } } },
+      ])
+      expect(await requestsOf()).toMatchObject([
+        { request_id: LOCAL_TRON_REQUEST_ID_HEX, destination: 'tron', sign_bidirectional_count: 3 },
+      ])
+    },
+    TEST_TIMEOUT_MS,
+  )
+
+  it('an indexer that fails to answer fails the run with a message that holds no token', async () => {
+    await ingest(tronChain([TRON_NOTIFIED], { holdsState: false }), FAILED_BEFORE)
+
+    const run = reinspect(indexerSource(() => null))
+
+    await expect(run).rejects.toThrow(
+      'the source failed after 0 rewritten of 0 inspected transactions: the indexer answered HTTP 502 for https://indexer.test/api/v0',
+    )
+    await expect(run).rejects.not.toThrow(INDEXER_TOKEN)
+    expect(await inspectionsOf()).toEqual([{ failed: 'the request cell does not decode' }])
+  })
+
+  it('repairs a destination its stored inspections contradict', async () => {
+    const source = tronChain([TRON_NOTIFIED], { holdsState: true })
+    await ingest(source, inspectTransactionForStorage)
+    await networkDb(database.db, NETWORK)
+      .updateTable('requests')
+      .set({ destination: null })
+      .execute()
+
+    expect(await reinspect(source)).toEqual({ inspected: 1, changed: 0, nullCells: 0 })
+
+    expect(await requestsOf()).toMatchObject([{ destination: 'tron' }])
   })
 
   it('keeps a stored cell that a state read no longer gives', async () => {
