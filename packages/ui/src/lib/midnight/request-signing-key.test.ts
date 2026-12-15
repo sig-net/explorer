@@ -3,15 +3,15 @@ import { expect, test } from 'vitest'
 
 import { deriveRequestSigningKey } from './request-signing-key'
 import {
-  SIGNED_REQUEST,
-  SIGNED_REQUEST_MPC_ROOT_KEY,
-  SIGNED_REQUEST_SIGNING_KEY,
-} from './sign-bidirectional-event.fixture'
+  EVM_SIGNED_REQUEST,
+  EVM_SIGNED_REQUEST_MPC_ROOT_KEY,
+  EVM_SIGNED_REQUEST_SIGNING_KEY,
+} from './evm-sign-bidirectional-event.fixture'
 import { LOCAL_TRON_REQUEST, LOCAL_TRON_SIGNING_KEY } from './tron-sign-bidirectional-event.fixture'
 
 test('an EVM request`s key carries its EVM address and no Tron address', () => {
-  const key = deriveRequestSigningKey(SIGNED_REQUEST_MPC_ROOT_KEY, SIGNED_REQUEST)
-  expect(key).toEqual(SIGNED_REQUEST_SIGNING_KEY)
+  const key = deriveRequestSigningKey(EVM_SIGNED_REQUEST_MPC_ROOT_KEY, EVM_SIGNED_REQUEST)
+  expect(key).toEqual(EVM_SIGNED_REQUEST_SIGNING_KEY)
   expect(key?.tronAddress).toBeNull()
 })
 
@@ -22,5 +22,5 @@ test('a Tron request`s key carries its Tron address in base58', () => {
 })
 
 test.for(['', 'not a key'])('the root key %j derives nothing', (mpcRootPublicKey) => {
-  expect(deriveRequestSigningKey(mpcRootPublicKey, SIGNED_REQUEST)).toBeNull()
+  expect(deriveRequestSigningKey(mpcRootPublicKey, EVM_SIGNED_REQUEST)).toBeNull()
 })

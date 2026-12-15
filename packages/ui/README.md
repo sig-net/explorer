@@ -308,7 +308,8 @@ with each notification:
   top level calls, and each is listed as its own chain, separated by a divider.
 - The request at the requests path: the value of the caller's map insert whose path equals the
   notification's requests path and whose key equals the request id. The browser decodes it with
-  the SDK's `decodeEvmType2SignBidirectionalEvent` and shows it as JSON
+  `decodeRequestCell` of `packages/api`, which reads the cell's transaction type and hands it to the
+  SDK's EVM or Tron decoder, and shows it as JSON
   (`packages/ui/src/lib/midnight/sign-bidirectional-event-json.ts`: bytes as hex, text fields as
   text, integers as numbers while exactly representable) in a viewport that scrolls both ways.
 
@@ -316,14 +317,18 @@ When the backend could not inspect the transaction, the section says why.
 
 Above the JSON, the Signing Key and Signing Key Address lines show the request signing key, the key
 the MPC derives for the request's `sender` and `path` and signs the requested transaction with: its
-public key as uncompressed SEC1 hex, and that key's EVM address.
-`packages/ui/src/lib/midnight/request-signing-key.ts` derives both from the configured MPC root
-public key with the SDK's `deriveSignBidirectionalEventSigningKey` and
-`deriveSignBidirectionalEventSignerEvmAddress`, so the Signing Key line asks for a valid root key
-while the configuration holds none. Each of the two labels has an info icon whose tooltip says what
-the value is and how the two differ. The address carries a link to its Etherscan page
-(`packages/ui/src/lib/midnight/evm-block-explorer.ts`): Etherscan when the selected Midnight network
-is mainnet, Sepolia Etherscan for every other network.
+public key as uncompressed SEC1 hex, and the address the signed transaction is sent from. For an EVM
+request that is the key's EVM address, and for a Tron request its Tron address in base58.
+`packages/ui/src/lib/midnight/request-signing-key.ts` derives them from the configured MPC root
+public key with the SDK's `deriveSignBidirectionalEventSigningKey`,
+`deriveSignBidirectionalEventSignerEvmAddress` and `deriveSignBidirectionalEventSignerTronAddress`,
+so the Signing Key line asks for a valid root key while the configuration holds none. Each of the
+two labels has an info icon whose tooltip says what the value is and how the two differ. An EVM
+address carries a link to its Etherscan page (`packages/ui/src/lib/midnight/evm-block-explorer.ts`):
+Etherscan when the selected Midnight network is mainnet, Sepolia Etherscan for every other network.
+A Tron address carries a link to its Tronscan page
+(`packages/ui/src/lib/midnight/tron-block-explorer.ts`): Tronscan when the selected Midnight network
+is mainnet, Nile's Tronscan for every other network.
 
 The JSON viewport resizes vertically by dragging its bottom right corner (the browser's own resize
 grip). Two buttons float in the bottom right corner of the viewport
@@ -336,11 +341,14 @@ The Signet contracts' events are unauthenticated: anyone can post a Signature Re
 declaring any request id. Under each posted signature, the Signature Check list judges it against
 every Sign Bidirectional Notification of the same request id, numbered as the notification tabs are.
 For each notification it takes the request record from the transaction inspection, derives that
-request's signing key, and asks the SDK's `verifyEvmSignatureRespondedEvent` whether the
-signature, over the transaction the request describes, recovers to that key
-(`packages/ui/src/lib/midnight/signature-check.ts`). A line reads "valid for key" or "not valid for
-key" with the key it was judged against. A notification whose transaction stores no request has
-nothing to check, and for a Tron request the line says the check is not available.
+request's signing key, and asks the SDK whether the signature, over the transaction the request
+describes, is by that key: `verifyEvmSignatureRespondedEvent` for an EVM request
+(`packages/ui/src/lib/midnight/evm-signature-check.ts`), `verifyTronSignatureRespondedEvent` for a
+Tron request (`packages/ui/src/lib/midnight/tron-signature-check.ts`). A line reads "valid for key"
+or "not valid for key" with the key it was judged against. A notification whose transaction stores
+no request has nothing to check.
+
+#### An EVM request
 
 A valid line also carries the EVM transaction hash, with a link to the transaction on Etherscan. The
 hash is the Keccak-256 of the signed transaction's bytes, signature included, so it exists only for
@@ -389,6 +397,34 @@ block. The line is best effort and its info icon says so: it is one node's view,
 finalised. Public endpoints are rate limited and see only their own pending pool, so set a keyed
 endpoint when the answer matters.
 
+#### A Tron request
+
+A valid line carries the Tron transaction id, with a link to the transaction on Tronscan. The id is
+the SHA-256 of the transaction's raw bytes, the digest the MPC signs, which the SDK's
+`signBidirectionalEventToUnsignedTronTransaction` builds from the request. Next comes the Signed Txn
+line: the signed transaction from the SDK's `buildSignedTronTransaction`, as the hex a node's
+`broadcasthex` takes, with a copy button. The explorer offers no broadcast for a Tron transaction.
+
+Below them, the On Chain line asks the Tron node of the selected Midnight network what became of the
+transaction (`packages/ui/src/lib/midnight/tron-transaction-status.ts`), with a spinner while it
+waits and a button to ask again. A Tron request names no Tron network, so the node is the Tron Node
+URL of the configuration, and an empty one says that no Tron node is configured. The node is read
+through its solidity API, the finality the MPC attests from: the SDK's
+`getSolidifiedTronTransactionInfo` for the receipt and `getSolidifiedTronReferenceBlock` for the
+newest solidified block.
+
+| Node reports                                                         | Line                                              |
+| -------------------------------------------------------------------- | ------------------------------------------------- |
+| A receipt that succeeded                                             | Success, with the block and when it was included  |
+| A receipt that failed                                                | Failed, with the block and when it was included   |
+| No receipt, and the newest solidified block is before the expiration | in no solidified block yet, with the expiration   |
+| No receipt, and the newest solidified block is at or past it         | expired in no solidified block: it can never land |
+| An error, or no answer                                               | could not check, with the reason                  |
+
+The expiration is the request's `expiration`, and it is compared with the time of the node's newest
+solidified block, the clock by which the MPC attests a request unviable, never with the browser's
+clock.
+
 ### Attestation check
 
 A Respond Bidirectional Event is the MPC's attestation of what the foreign transaction did. It
@@ -396,11 +432,15 @@ declares the request id, the height of the finalised target-chain block, an outp
 width and hash of the serialised output and the digest the signature is over, followed by the
 signature. The output kind is the MPC's verdict:
 
-| Output kind | Meaning                                                                      |
-| ----------- | ---------------------------------------------------------------------------- |
-| Executed    | The transaction was finalised and succeeded                                  |
-| Failed      | The transaction was finalised and reverted, and the output is empty          |
-| Unviable    | Another signet request's transaction took the nonce, and the output is empty |
+| Output kind | Meaning                                                             |
+| ----------- | ------------------------------------------------------------------- |
+| Executed    | The transaction was finalised and succeeded                         |
+| Failed      | The transaction was finalised and reverted, and the output is empty |
+| Unviable    | The transaction can never execute, and the output is empty          |
+
+An unviable transaction is one that another finalised transaction displaced by taking its nonce,
+on an EVM chain, or one whose expiration a finalised block passed while it was in no finalised
+block, on Tron. The verdict is worded by the request's destination.
 
 The event's own fields are shown as declared, and the responder emits them unverified. Under each
 event, the Attestation Check judges it in two steps
@@ -433,6 +473,12 @@ attestation, and an executed one whose transaction returns nothing. The bytes co
   attested bytes from it (`executedEvmRespondOutput`): the return data decoded by the request's
   output deserialisation schema, then Borsh serialised with one member per schema field.
   `deserializeEvmOutput` gives the decoded output that is shown beside the bytes.
+- For a Tron request, the solidified receipt of the transaction. The transaction id comes from the
+  valid signature responses, and the receipt is read with `getSolidifiedTronTransactionInfo` from
+  the Tron node of the selected Midnight network
+  (`packages/ui/src/lib/midnight/tron-transaction-output.ts`). The SDK's
+  `evmTraceOutputFromTronReceipt` reads it by the MPC's rules, and the attested bytes and the decoded
+  output are rebuilt from it as from a trace.
 
 | Finding                                                 | Line                                                                            |
 | ------------------------------------------------------- | ------------------------------------------------------------------------------- |
@@ -442,8 +488,8 @@ attestation, and an executed one whose transaction returns nothing. The bytes co
 | The obtained bytes differ in width or hash              | valid, and the output from that source is not the attested one, with the reason |
 | The attestation declares bytes and none were obtained   | valid, and attested bytes not obtained, with both reasons                       |
 
-A trace whose top call errored yields no executed output, so it counts as an output that is not the
-attested one. Hosted nodes often gate `debug_traceTransaction`, the default public endpoints among
+A trace whose top call errored, or a receipt of a failed transaction, yields no executed output, so
+it counts as an output that is not the attested one. Hosted nodes often gate `debug_traceTransaction`, the default public endpoints among
 them, so without the cache the bytes of an executed attestation are obtained only once the
 configuration names an endpoint that serves it. The bucket must allow cross-origin reads: a browser
 cannot read an object from a bucket without a CORS policy, whatever the object's status. The tab of

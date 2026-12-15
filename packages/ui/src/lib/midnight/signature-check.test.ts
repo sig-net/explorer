@@ -1,10 +1,10 @@
 import { expect, test } from 'vitest'
 
 import {
-  SIGNED_REQUEST as REQUEST,
-  SIGNED_REQUEST_MPC_ROOT_KEY as ROOT_KEY,
-  SIGNED_REQUEST_SIGNING_KEY as SIGNING_KEY,
-} from './sign-bidirectional-event.fixture'
+  EVM_SIGNED_REQUEST as REQUEST,
+  EVM_SIGNED_REQUEST_MPC_ROOT_KEY as ROOT_KEY,
+  EVM_SIGNED_REQUEST_SIGNING_KEY as SIGNING_KEY,
+} from './evm-sign-bidirectional-event.fixture'
 import { checkSignature } from './signature-check'
 
 const SIGNED = { signedTransaction: '0x01' }

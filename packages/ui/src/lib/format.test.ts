@@ -1,7 +1,7 @@
 import { DateTime, Duration, type DurationLikeObject } from 'luxon'
 import { expect, test } from 'vitest'
 
-import { formatDuration, formatLocalTimestamp, truncateMiddle } from './format'
+import { formatDuration, formatLocalTimestamp, formatUrlHost, truncateMiddle } from './format'
 
 // The test browser runs in Asia/Kolkata (UTC+05:30, no daylight saving), set in vite.config.ts.
 test('a timestamp renders as DD-MM-YY HH:MM:SS in the local time zone', () => {
@@ -41,4 +41,10 @@ test('a duration renders in its largest whole unit, rounded down', () => {
 test('a duration that is not a finite count renders as a placeholder', () => {
   expect(formatDuration(Number.NaN)).toBe('--')
   expect(formatDuration(Number.POSITIVE_INFINITY)).toBe('--')
+})
+
+test('a URL renders as its host, and a text that is not a URL as itself', () => {
+  expect(formatUrlHost('https://nile.trongrid.io/walletsolidity')).toBe('nile.trongrid.io')
+  expect(formatUrlHost('http://127.0.0.1:9090')).toBe('127.0.0.1:9090')
+  expect(formatUrlHost('not a url')).toBe('not a url')
 })

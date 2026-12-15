@@ -1,17 +1,17 @@
 import { expect, test } from 'vitest'
 
-import { SIGNED_REQUEST } from './sign-bidirectional-event.fixture'
+import { EVM_SIGNED_REQUEST } from './evm-sign-bidirectional-event.fixture'
 import { signBidirectionalEventJson } from './sign-bidirectional-event-json'
 import { LOCAL_TRON_REQUEST } from './tron-sign-bidirectional-event.fixture'
 
 test('a padded text field renders as its text', () => {
-  expect(signBidirectionalEventJson(SIGNED_REQUEST).executionDest).toBe('eip155:1')
+  expect(signBidirectionalEventJson(EVM_SIGNED_REQUEST).executionDest).toBe('eip155:1')
 })
 
 test('a field whose bytes are not text renders as hex, padding included', () => {
   const executionDest = new Uint8Array(32)
   executionDest.set([0xff, 0xfe, 0x00, 0x41])
-  expect(signBidirectionalEventJson({ ...SIGNED_REQUEST, executionDest }).executionDest).toBe(
+  expect(signBidirectionalEventJson({ ...EVM_SIGNED_REQUEST, executionDest }).executionDest).toBe(
     `fffe0041${'00'.repeat(28)}`,
   )
 })

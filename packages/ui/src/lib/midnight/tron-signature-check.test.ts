@@ -5,9 +5,9 @@ import {
 import { expect, test } from 'vitest'
 
 import {
-  SIGNED_REQUEST_FOREIGN_RESPONSE,
-  SIGNED_REQUEST_MPC_ROOT_KEY,
-} from './sign-bidirectional-event.fixture'
+  EVM_SIGNED_REQUEST_FOREIGN_RESPONSE,
+  EVM_SIGNED_REQUEST_MPC_ROOT_KEY,
+} from './evm-sign-bidirectional-event.fixture'
 import { checkTronSignature } from './tron-signature-check'
 import {
   LOCAL_TRON_REQUEST as REQUEST,
@@ -28,14 +28,14 @@ test('the MPC`s signature is valid and yields the transaction id the Tron node k
 test('a signature by another key is invalid', () => {
   expect(
     checkTronSignature(ROOT_KEY, REQUEST, {
-      ...SIGNED_REQUEST_FOREIGN_RESPONSE,
+      ...EVM_SIGNED_REQUEST_FOREIGN_RESPONSE,
       requestId: RESPONSE.requestId,
     }),
   ).toEqual({ status: 'invalid', signingKey: SIGNING_KEY })
 })
 
 test('under another root key the signature is invalid', () => {
-  expect(checkTronSignature(SIGNED_REQUEST_MPC_ROOT_KEY, REQUEST, RESPONSE)).toMatchObject({
+  expect(checkTronSignature(EVM_SIGNED_REQUEST_MPC_ROOT_KEY, REQUEST, RESPONSE)).toMatchObject({
     status: 'invalid',
   })
 })

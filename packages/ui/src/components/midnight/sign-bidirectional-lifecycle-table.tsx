@@ -87,7 +87,7 @@ function WithoutNotification({ children }: { children: ReactNode }) {
   )
 }
 
-/** Mounted only while its row is expanded, as its checks read the MPC cache and EVM nodes. */
+/** Mounted only while its row is expanded, as its checks read the MPC cache and EVM and Tron nodes. */
 function LifecycleDetails({ lifecycle }: { lifecycle: InspectedSignBidirectionalLifecycle }) {
   const { signBidirectionalEvents, signatureRespondedEvents, respondBidirectionalEvents } =
     lifecycle
@@ -134,7 +134,11 @@ function LifecycleDetails({ lifecycle }: { lifecycle: InspectedSignBidirectional
           <>
             <RespondBidirectionalEventDetails record={event.record} />
             <Separator />
-            <AttestationCheck checks={attestationChecks} eventId={event.source.id} />
+            <AttestationCheck
+              checks={attestationChecks}
+              eventId={event.source.id}
+              destination={lifecycle.destination}
+            />
           </>
         )}
       />

@@ -16,7 +16,7 @@ import {
   FIXTURE_RESPONSE_KEY as RESPONSE_KEY,
   FOREIGN_KEY_ATTESTATION,
 } from './respond-bidirectional-event.fixture'
-import { SIGNED_REQUEST as REQUEST } from './sign-bidirectional-event.fixture'
+import { EVM_SIGNED_REQUEST as REQUEST } from './evm-sign-bidirectional-event.fixture'
 import { loadTronTransactionOutput, type TronTransactionOutput } from './tron-transaction-output'
 import {
   LOCAL_TRON_ATTESTATION,
