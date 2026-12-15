@@ -1,9 +1,17 @@
-import { bytesToHex, calculateRequestId, hexToBytes, isEvmRequest } from '@sig-net/midnight'
+import {
+  bytesToHex,
+  calculateRequestId,
+  hexToBytes,
+  isEvmRequest,
+  isTronRequest,
+  SignetEventName,
+} from '@sig-net/midnight'
 import { describe, expect, it } from 'vitest'
 
 import { decodeRequestCell } from './request-cell.ts'
 import { PREPROD_REQUEST_CELL_WIRE, PREPROD_REQUEST_ID } from './request-cell.fixture.ts'
 import type { RequestCell } from './service.ts'
+import { LOCAL_TRON_LIFECYCLE_WIRE, LOCAL_TRON_REQUEST_ID } from './tron-lifecycle.fixture.ts'
 
 const WHAT = 'the test record'
 
@@ -13,6 +21,13 @@ describe('decodeRequestCell', () => {
 
     expect(isEvmRequest(request)).toBe(true)
     expect(bytesToHex(calculateRequestId(request))).toBe(PREPROD_REQUEST_ID)
+  })
+
+  it("decodes the local stack's Tron cell to the record its request id hashes", () => {
+    const request = decodeRequestCell(localTronRequestCell(), WHAT)
+
+    expect(isTronRequest(request)).toBe(true)
+    expect(bytesToHex(calculateRequestId(request))).toBe(LOCAL_TRON_REQUEST_ID)
   })
 
   it('reads a one byte zero tag as evmType2', () => {
@@ -55,4 +70,19 @@ function preprodCellWithTag(tagHex: string): RequestCell {
     ),
     alignment: PREPROD_REQUEST_CELL_WIRE.alignment,
   }
+}
+
+/** The request cell of the local stack's Tron lifecycle. */
+function localTronRequestCell(): RequestCell {
+  const notification = LOCAL_TRON_LIFECYCLE_WIRE.events.find(
+    (event) => event.name === SignetEventName.SignBidirectionalEvent,
+  )
+  if (notification === undefined || 'failed' in notification.inspection) {
+    throw new Error('the local Tron lifecycle holds no inspected notification')
+  }
+  const cell = notification.inspection.requestCell
+  if (cell === null) {
+    throw new Error('the local Tron lifecycle holds no request cell')
+  }
+  return { value: cell.value.map((atom) => hexToBytes(atom)), alignment: cell.alignment }
 }

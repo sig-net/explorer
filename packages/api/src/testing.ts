@@ -29,6 +29,14 @@ import {
 } from './wire.ts'
 
 export { PREPROD_REQUEST_CELL_WIRE, PREPROD_REQUEST_ID }
+export {
+  LOCAL_MPC_SECP256K1_PUBLIC_KEY_HEX,
+  LOCAL_TRON_LIFECYCLE_WIRE,
+  LOCAL_TRON_OUTPUT_CACHE_OBJECT_HEX,
+  LOCAL_TRON_REQUEST_ID,
+  LOCAL_TRON_SOLIDIFIED_RECEIPT_BODY,
+  LOCAL_TRON_TRANSACTION_ID,
+} from './tron-lifecycle.fixture.ts'
 
 /** An {@link ExplorerService} that answers from `seed`, by the rules the served one follows. */
 export function createInMemoryExplorerService(seed: ExplorerSeed): ExplorerService {
