@@ -330,9 +330,10 @@ The browser keeps what needs no Midnight node or indexer: the signature check, t
 check, EVM transaction status, EVM tracing, the Tron transaction status and receipt read from a
 Tron node's solidity API, and the MPC output cache. Contract addresses, the source
 URL and the start block are server configuration, shown in the UI read only. The request list loads
-50 lifecycles, and "Load more" loads the next 50. Search and caller exclusion are answered by the
-backend, Refresh reads the first page again, and a linked request is read by its id. A developer on
-a local `undeployed` stack runs the backend locally.
+50 lifecycles, and "Load more" loads the next 50. Search, caller exclusion and the destination
+filter are answered by the backend, Refresh reads the first page again, and a linked request is read
+by its id. The excluded callers and the destination live in the address bar, so a link shares the
+filtered list. A developer on a local `undeployed` stack runs the backend locally.
 
 Why: no public Midnight node or indexer serves a browser, while EVM endpoints and TronGrid's Tron
 nodes still do. The browser
@@ -340,6 +341,43 @@ does not hold the whole history, which at preprod's rate is about 500,000 reques
 events a year (about 1,400 requests and 4,200 events a day over 3.6 days of preprod, one sample).
 
 This would change if the EVM or Tron checks also lost their browser-reachable endpoints.
+
+## The Tron node is chosen by the Midnight network
+
+The browser reads a Tron request's transaction from the Tron node configured for the selected
+Midnight network: TronGrid's (`https://api.trongrid.io`) for mainnet, Nile's TronGrid
+(`https://nile.trongrid.io`) for preview and preprod, and for `undeployed` the node
+`VITE_MIDNIGHT_UNDEPLOYED_TRON_NODE_URL` names, or none. Each network's
+`VITE_MIDNIGHT_<NETWORK>_TRON_NODE_URL` replaces its default, and the configuration popover edits it
+in the page. With no Tron node, the status line and the receipt read say that no Tron node is
+configured. Tronscan links follow the same choice: `tronscan.org` on mainnet, `nile.tronscan.org`
+on every other network.
+
+A request's destination, in the list's cell and its filter, is a chain, Ethereum or Tron, and
+Ethereum covers mainnet and Sepolia alike.
+
+Why: a Tron request names no Tron network, since every one carries `tron:728126428`, so the request
+cannot say which node to ask. The deployed Tron vaults on preview and preprod run against Nile. A
+destination that cannot name a Tron network compares the two destinations as chains.
+
+This would change if a Tron request named its Tron network, at which point the node would follow
+the request.
+
+## A Tron transaction is read at the finality the MPC attests from
+
+The browser reads a Tron transaction from its node's solidity API alone. A solidified receipt gives
+success or failure with its block. With no receipt, the request's expiration is compared with the
+time of the node's newest solidified block: before it, the transaction is in no solidified block
+yet, and at or past it, the transaction has expired and can never land. There is no pending state,
+and the browser's clock decides nothing. The explorer shows the signed transaction as hex to copy
+and offers no broadcast.
+
+Why: the MPC attests a Tron request unviable by the time of the finalised Tron block, so reading the
+same clock never contradicts its attestation. The EVM panel links to Etherscan's own broadcast page
+with the transaction filled in, and Tronscan has no page that takes a signed transaction in its
+address.
+
+This would change if Tronscan gained such a page, which the Tron panel would then link to.
 
 ## Tests run against a real PostgreSQL
 
