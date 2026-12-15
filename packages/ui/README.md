@@ -25,23 +25,24 @@ belongs to the app alone: run it as `yarn workspace @sig-net/explorer-ui test:wa
 Vite reads `packages/ui/.env.local` (ignored by git) and inlines every `VITE_` value into the
 build. Restart `yarn dev:ui` after editing it, or let it restart on its own when the file changes.
 
-| Variable                                       | Value                                                                                                  |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `VITE_EXPLORER_API_URL`                        | The backend's http or https URL, without the `/v1` of its routes (`http://127.0.0.1:8080`)             |
-| `VITE_MIDNIGHT_DEFAULT_NETWORK`                | The network the app opens on: `undeployed`, `preview`, `preprod` or `mainnet`. `preprod` when unset    |
-| `VITE_MIDNIGHT_PREVIEW_MPC_ROOT_PUBLIC_KEY`    | Preview's MPC root public key. The key the SDK publishes when unset                                    |
-| `VITE_MIDNIGHT_PREVIEW_MPC_OUTPUT_CACHE_URL`   | Preview's MPC output cache. The URL the SDK publishes when unset                                       |
-| `VITE_MIDNIGHT_PREVIEW_TRON_NODE_URL`          | Preview's Tron node, a java-tron HTTP API. Nile's TronGrid (`https://nile.trongrid.io`) when unset     |
-| `VITE_MIDNIGHT_PREPROD_MPC_ROOT_PUBLIC_KEY`    | Preprod's MPC root public key. The key the SDK publishes when unset                                    |
-| `VITE_MIDNIGHT_PREPROD_MPC_OUTPUT_CACHE_URL`   | Preprod's MPC output cache. The URL the SDK publishes when unset                                       |
-| `VITE_MIDNIGHT_PREPROD_TRON_NODE_URL`          | Preprod's Tron node, a java-tron HTTP API. Nile's TronGrid (`https://nile.trongrid.io`) when unset     |
-| `VITE_MIDNIGHT_MAINNET_MPC_ROOT_PUBLIC_KEY`    | Mainnet's MPC root public key. The key the SDK publishes when unset                                    |
-| `VITE_MIDNIGHT_MAINNET_MPC_OUTPUT_CACHE_URL`   | Mainnet's MPC output cache. The URL the SDK publishes when unset                                       |
-| `VITE_MIDNIGHT_MAINNET_TRON_NODE_URL`          | Mainnet's Tron node, a java-tron HTTP API. TronGrid (`https://api.trongrid.io`) when unset             |
-| `VITE_MIDNIGHT_UNDEPLOYED_MPC_ROOT_PUBLIC_KEY` | A local `undeployed` stack's MPC root public key, which every stack generates afresh. Empty when unset |
-| `VITE_MIDNIGHT_UNDEPLOYED_TRON_NODE_URL`       | A local `undeployed` stack's Tron node, a java-tron HTTP API. Empty when unset                         |
-| `VITE_MIDNIGHT_ETHEREUM_MAINNET_RPC_URL`       | The EVM RPC endpoint for Ethereum mainnet. A keyless public node when unset                            |
-| `VITE_MIDNIGHT_ETHEREUM_SEPOLIA_RPC_URL`       | The EVM RPC endpoint for Sepolia. A keyless public node when unset                                     |
+| Variable                                        | Value                                                                                                  |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `VITE_EXPLORER_API_URL`                         | The backend's http or https URL, without the `/v1` of its routes (`http://127.0.0.1:8080`)             |
+| `VITE_MIDNIGHT_DEFAULT_NETWORK`                 | The network the app opens on: `undeployed`, `preview`, `preprod` or `mainnet`. `preprod` when unset    |
+| `VITE_MIDNIGHT_PREVIEW_MPC_ROOT_PUBLIC_KEY`     | Preview's MPC root public key. The key the SDK publishes when unset                                    |
+| `VITE_MIDNIGHT_PREVIEW_MPC_OUTPUT_CACHE_URL`    | Preview's MPC output cache. The URL the SDK publishes when unset                                       |
+| `VITE_MIDNIGHT_PREVIEW_TRON_NODE_URL`           | Preview's Tron node, a java-tron HTTP API. Nile's TronGrid (`https://nile.trongrid.io`) when unset     |
+| `VITE_MIDNIGHT_PREPROD_MPC_ROOT_PUBLIC_KEY`     | Preprod's MPC root public key. The key the SDK publishes when unset                                    |
+| `VITE_MIDNIGHT_PREPROD_MPC_OUTPUT_CACHE_URL`    | Preprod's MPC output cache. The URL the SDK publishes when unset                                       |
+| `VITE_MIDNIGHT_PREPROD_TRON_NODE_URL`           | Preprod's Tron node, a java-tron HTTP API. Nile's TronGrid (`https://nile.trongrid.io`) when unset     |
+| `VITE_MIDNIGHT_MAINNET_MPC_ROOT_PUBLIC_KEY`     | Mainnet's MPC root public key. The key the SDK publishes when unset                                    |
+| `VITE_MIDNIGHT_MAINNET_MPC_OUTPUT_CACHE_URL`    | Mainnet's MPC output cache. The URL the SDK publishes when unset                                       |
+| `VITE_MIDNIGHT_MAINNET_TRON_NODE_URL`           | Mainnet's Tron node, a java-tron HTTP API. TronGrid (`https://api.trongrid.io`) when unset             |
+| `VITE_MIDNIGHT_UNDEPLOYED_MPC_ROOT_PUBLIC_KEY`  | A local `undeployed` stack's MPC root public key, which every stack generates afresh. Empty when unset |
+| `VITE_MIDNIGHT_UNDEPLOYED_MPC_OUTPUT_CACHE_URL` | A local `undeployed` stack's MPC output cache, an http or https URL. Empty when unset                  |
+| `VITE_MIDNIGHT_UNDEPLOYED_TRON_NODE_URL`        | A local `undeployed` stack's Tron node, a java-tron HTTP API. Empty when unset                         |
+| `VITE_MIDNIGHT_ETHEREUM_MAINNET_RPC_URL`        | The EVM RPC endpoint for Ethereum mainnet. A keyless public node when unset                            |
+| `VITE_MIDNIGHT_ETHEREUM_SEPOLIA_RPC_URL`        | The EVM RPC endpoint for Sepolia. A keyless public node when unset                                     |
 
 Without `VITE_EXPLORER_API_URL`, or with a value that is not an http or https URL, the app reads no
 backend: the explorer page says so and lists nothing. A value that is not a valid secp256k1 public
@@ -464,8 +465,8 @@ attestation, and an executed one whose transaction returns nothing. The bytes co
   posts the attestation, at `<cache URL>/<network id>/<signer address>/<request id>.bin`, under the
   Signet signer's address, not the responder's. The SDK's `MpcOutputCacheReader` reads it
   (`packages/ui/src/lib/midnight/mpc-output-cache.ts`) from the MPC Output Cache URL in the
-  configuration, which defaults to the one the SDK publishes for the network and is empty where it
-  publishes none. The bytes come serialised, so this route shows no decoded output.
+  configuration, which defaults to the network's `VITE_MIDNIGHT_*_MPC_OUTPUT_CACHE_URL` variable,
+  then to the one the SDK publishes for the network, and is empty where neither gives one. The bytes come serialised, so this route shows no decoded output.
 - A trace of the transaction. The signed transaction's hash comes from the valid signature
   responses, and its top call frame is read with `debug_traceTransaction` from the EVM RPC endpoint
   configured for the request's chain (`packages/ui/src/lib/midnight/evm-transaction-output.ts`).
