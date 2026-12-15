@@ -2,7 +2,8 @@
 
 The backend is one Node process. For every configured Midnight network it runs an ingest loop that
 reads the Signet signer's and responder's events from an indexer, inspects the transaction behind
-each request notification, and stores all of it in PostgreSQL. It serves what it stored to the UI
+each request notification (reading the caller's public state when that transaction does not hold
+the request record), and stores all of it in PostgreSQL. It serves what it stored to the UI
 as read-only JSON over HTTP.
 
 Node runs the TypeScript sources in `src` directly, in development, in the tests and in the image:

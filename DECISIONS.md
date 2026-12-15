@@ -95,6 +95,22 @@ with every such event, and stores the result as JSON in `transactions.inspection
 transaction. It also stores the raw transaction bytes beside it. A transaction with no sign
 bidirectional event is stored with neither. The browser loads no Midnight ledger WebAssembly.
 
+A notification's request cell comes from the transaction first: the record the caller's transcript
+inserts at the notified requests path under the request id. A caller may record a request in one
+transaction and notify it in a later one, as the Tron vault does, and then the notifying
+transaction's transcript holds no cell. For each such notification the ingest reads the caller's
+public state as the notifying transaction left it, once per transaction and caller, and takes the
+cell the map at the notified path holds under the request id, as the MPC reads it. A state that
+holds no entry there leaves the cell null. A state the reader cannot read fails that event's entry
+alone. A notification whose entry already failed, or a transaction whose whole inspection failed,
+gets no state read. The stored inspection does not say which of the two a cell came from, and the
+cell from the state passes the same checks before it is stored.
+
+The state's bytes are not stored: the local Tron vault's state after its notifying transaction is
+48,367 bytes against 12,607 bytes of that raw transaction, and the indexer keeps it. The indexer
+documents a contract action's state as the state at the end of the action's block, so a record that
+a later transaction of the same block removes reads as absent and the cell stays null.
+
 Why inspect on the server: the raw transaction comes from the indexer, which no browser can reach,
 and the inspection of a finalised transaction never changes. Why keep the raw bytes: every stored
 transaction can be inspected again after a fix to the decoder, without the indexer. A request's raw
@@ -128,7 +144,7 @@ decoder fix would mean reading the transactions from the indexer again.
 The API is read only, under `/v1`: the networks with their configuration and sync state, a page of
 lifecycles, one lifecycle by request id, and the callers of a network. An event crosses the wire as
 its raw payload, and the browser decodes it with the SDK. The request record crosses the wire as the
-cell the transcript wrote, `{ value: [hex of each atom], alignment }`, and the browser decodes it
+stored cell, `{ value: [hex of each atom], alignment }`, and the browser decodes it
 with the SDK's `decodeEvmType2SignBidirectionalEvent`. The api package's domain inspection keeps
 that cell beside the record decoded from it, so that a service holding domain lifecycles can
 emit the cell again.
@@ -170,7 +186,9 @@ A poll of a caught-up network sends 9 requests to the indexer when the new block
 bidirectional event. The cycle that stores them sends 6: the genesis block, the block at the
 cursor, the tip, the block the cursor moves to, and one page of events for each of the two
 contracts. The cycle that follows at once sends the first 3 again and finds nothing to read. Each
-transaction that emitted a sign bidirectional event adds one request for its raw bytes. Measured on
+transaction that emitted a sign bidirectional event adds one request for its raw bytes, and one
+more for each caller whose notified cell its transcript does not hold, to read that caller's
+state. Measured on
 preprod at the default interval of 30 seconds, that was 63 requests in 7 polls over 195 seconds,
 and in a second run 114 requests in 320 seconds: about 28,000 to 31,000 requests a day. The daily
 quota of the Blockfrost plan is not known. If it proves smaller than that, the interval goes up.

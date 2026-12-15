@@ -3,11 +3,7 @@ import {
   requestCellWireSchema,
   textWithoutUrlCredentials,
 } from '@sig-net/explorer-api'
-import {
-  decodeSignetContractEvent,
-  type SignBidirectionalLifecycle,
-  type SignetContractEvent,
-} from '@sig-net/explorer-lib'
+import { decodeSignetContractEvent, type SignetContractEvent } from '@sig-net/explorer-lib'
 import { type MidnightNetwork, SignetEventName } from '@sig-net/midnight'
 import type { Insertable, Selectable } from 'kysely'
 import { z } from 'zod'
@@ -21,6 +17,8 @@ import {
   type StoredInspection,
   type TransactionsTable,
 } from '../db/schema.ts'
+import { withRequestCellsFromContractState } from '../inspection/request-cells-from-contract-state.ts'
+import type { InspectedNotification } from '../inspection/sign-bidirectional-transaction-inspection.ts'
 import type { MidnightSource, SourceBlock, SourceBlockId } from '../source/port.ts'
 
 /**
@@ -61,11 +59,8 @@ export interface IngestCycleDependencies {
  */
 export type InspectTransaction = (
   rawTransactionHex: string,
-  notifications: readonly SignBidirectionalNotificationEvent[],
+  notifications: readonly InspectedNotification[],
 ) => StoredInspection
-
-export type SignBidirectionalNotificationEvent =
-  SignBidirectionalLifecycle['signBidirectionalEvents'][number]
 
 export interface IngestCycleSettings {
   readonly network: MidnightNetwork
@@ -136,7 +131,7 @@ interface RangeTransaction {
   readonly blockHeight: number
   readonly blockHash: string
   readonly blockTime: Date
-  readonly notifications: SignBidirectionalNotificationEvent[]
+  readonly notifications: InspectedNotification[]
 }
 
 class CursorSuperseded extends Error {}
@@ -297,9 +292,9 @@ function transactionsOf(events: readonly SignetContractEvent[]): RangeTransactio
 
 /**
  * The row of each transaction. One that emitted a sign bidirectional event carries its bytes and
- * its inspection.
+ * its inspection, completed from the callers' states by {@link withRequestCellsFromContractState}.
  *
- * @throws When the source cannot serve the bytes of a transaction to inspect.
+ * @throws When the source cannot serve the bytes or a caller's state of a transaction to inspect.
  */
 async function inspectedTransactionRows(
   transactions: readonly RangeTransaction[],
@@ -322,10 +317,15 @@ async function inspectedTransactionRows(
     RAW_TRANSACTION_FETCHES_AT_ONCE,
     async (transaction) => {
       const raw = await source.rawTransaction(transaction.hash)
+      const inspection = await withRequestCellsFromContractState(
+        storableInspection(() => inspect(raw, transaction.notifications)),
+        transaction.notifications,
+        (contractAddress) => source.contractStateAfter(transaction.hash, contractAddress),
+      )
       const row = rows.get(transaction.hash)
       if (row !== undefined) {
         row.raw = bytesOfHex(raw)
-        row.inspection = storedInspectionJson(inspect, raw, transaction.notifications)
+        row.inspection = JSON.stringify(storableInspection(() => inspection))
       }
     },
   )
@@ -333,19 +333,14 @@ async function inspectedTransactionRows(
 }
 
 /**
- * The inspection of a transaction as the JSON its row holds. A throw, a result that does not
- * serialise, one holding a character PostgreSQL refuses and one the wire's schemas reject are each
- * the failed inspection of the whole transaction.
+ * The inspection `produce` returns, as a transaction's row may hold it. A throw, a result that does
+ * not serialise, one holding a character PostgreSQL refuses and one the wire's schemas reject are
+ * each the failed inspection of the whole transaction.
  */
-function storedInspectionJson(
-  inspect: InspectTransaction,
-  rawTransactionHex: string,
-  notifications: readonly SignBidirectionalNotificationEvent[],
-): string {
-  const failed = (reason: unknown): string =>
-    JSON.stringify({ failed: recordedErrorText(reason) } satisfies StoredInspection)
+function storableInspection(produce: () => StoredInspection): StoredInspection {
+  const failed = (reason: unknown): StoredInspection => ({ failed: recordedErrorText(reason) })
   try {
-    const inspection = inspect(rawTransactionHex, notifications)
+    const inspection = produce()
     if ('failed' in inspection) {
       return failed(inspection.failed)
     }
@@ -371,7 +366,7 @@ function storedInspectionJson(
         'failed' in request ? { failed: recordedErrorText(request.failed) } : request,
       ]),
     )
-    return JSON.stringify({ ...stored.data, requests } satisfies StoredInspection)
+    return { ...stored.data, requests }
   } catch (error) {
     return failed(error)
   }
