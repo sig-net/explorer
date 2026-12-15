@@ -120,8 +120,8 @@ export type SignBidirectionalInspection =
       /** The transaction's top level calls, in transaction order, each the root of its call chain. */
       readonly callChains: readonly ContractCallNode[]
       /**
-       * The request record the caller's transcript writes under the notified request id, or null
-       * when the transaction holds no such write.
+       * The request record under the notified request id, from the caller's transcript or else
+       * from its state after the transaction, or null when neither holds one.
        */
       readonly request: AnySignBidirectionalEvent | null
       /** The cell `request` is decoded from, which is the form the record crosses the wire in. */
