@@ -6,6 +6,7 @@ import {
   type InspectedSignBidirectionalLifecycle,
   type LifecyclePage,
   type LifecyclesQuery,
+  lifecycleDestinationOf,
   lifecycleFromWire,
   lifecycleWireSchema,
   type ResolvedLifecyclesQuery,
@@ -237,16 +238,20 @@ function matching(
   return eb.and(conditions)
 }
 
+/** The lifecycle of `row`, its destination read from its stored inspections. */
 function lifecycleOfRow(row: Selectable<LifecycleView>): InspectedSignBidirectionalLifecycle {
   const wire = lifecycleWireSchema.parse({
     requestId: row.request_id,
     firstEventId: row.first_event_id,
+    destination: null,
     events: row.events,
   })
+  let lifecycle: InspectedSignBidirectionalLifecycle
   try {
-    return lifecycleFromWire(wire)
+    lifecycle = lifecycleFromWire(wire)
   } catch (error) {
     // invalid_response is the client's code: a store that holds no lifecycle is the server's fault.
     throw new Error(`the store holds no lifecycle of request ${row.request_id}`, { cause: error })
   }
+  return { ...lifecycle, destination: lifecycleDestinationOf(lifecycle.signBidirectionalEvents) }
 }

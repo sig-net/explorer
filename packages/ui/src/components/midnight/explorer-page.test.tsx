@@ -24,6 +24,7 @@ const EXPLORER_URL = '/midnight/explorer?networkId=preprod'
 
 /** The seed's preprod request ids, newest first. */
 const NEWEST_FIRST = [
+  EXPLORER_SEED_CASES.tronRequestId,
   EXPLORER_SEED_CASES.notInspectedRequestId,
   EXPLORER_SEED_CASES.attestationWithoutRequestId,
   EXPLORER_SEED_CASES.failedInspectionRequestId,
@@ -97,6 +98,8 @@ test('load more appends the next page once', async () => {
   await screen.getByRole('button', { name: 'Load more' }).click()
   await expect.poll(shownRequestIds).toEqual(truncated(NEWEST_FIRST.slice(0, 4)))
   expect(preprodQueries(lifecycles).filter((query) => query.before !== undefined)).toHaveLength(1)
+  await screen.getByRole('button', { name: 'Load more' }).click()
+  await expect.poll(shownRequestIds).toEqual(truncated(NEWEST_FIRST.slice(0, 6)))
   await screen.getByRole('button', { name: 'Load more' }).click()
   await expect.poll(shownRequestIds).toEqual(truncated(NEWEST_FIRST))
   expect(screen.getByRole('button', { name: 'Load more' }).elements()).toHaveLength(0)

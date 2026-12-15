@@ -1,6 +1,7 @@
-import type {
-  InspectedSignBidirectionalLifecycle,
-  SignBidirectionalInspection,
+import {
+  type InspectedSignBidirectionalLifecycle,
+  lifecycleDestinationOf,
+  type SignBidirectionalInspection,
 } from '@sig-net/explorer-api'
 import {
   aggregateSignBidirectionalLifecycles,
@@ -19,12 +20,14 @@ export function inspectedLifecycle(
   if (lifecycle === undefined || others.length > 0) {
     throw new Error('expected the events to group into one lifecycle')
   }
+  const signBidirectionalEvents = lifecycle.signBidirectionalEvents.map((event) => ({
+    ...event,
+    inspection,
+  }))
   return {
     ...lifecycle,
     firstEventId: Math.min(...events.map(({ source }) => source.id)),
-    signBidirectionalEvents: lifecycle.signBidirectionalEvents.map((event) => ({
-      ...event,
-      inspection,
-    })),
+    destination: lifecycleDestinationOf(signBidirectionalEvents),
+    signBidirectionalEvents,
   }
 }

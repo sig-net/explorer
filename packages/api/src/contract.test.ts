@@ -1,6 +1,7 @@
 import {
   bytesToHex,
   calculateRequestId,
+  isTronRequest,
   MidnightNetwork,
   parseRequestIdHex,
   SignetEventName,
@@ -21,6 +22,7 @@ import {
   createInMemoryExplorerService,
   EXPLORER_SEED_CASES,
   explorerSeed,
+  LOCAL_TRON_LIFECYCLE_WIRE,
   PREPROD_REQUEST_CELL_WIRE,
   PREPROD_REQUEST_ID,
 } from './testing.ts'
@@ -38,6 +40,7 @@ import {
 
 const PREPROD = MidnightNetwork.Preprod
 const SEED_REQUEST_IDS_NEWEST_FIRST = [
+  EXPLORER_SEED_CASES.tronRequestId,
   EXPLORER_SEED_CASES.notInspectedRequestId,
   EXPLORER_SEED_CASES.attestationWithoutRequestId,
   EXPLORER_SEED_CASES.failedInspectionRequestId,
@@ -183,6 +186,7 @@ describe('the client over the routes', () => {
         EXPLORER_SEED_CASES.completeCaller,
         ...EXPLORER_SEED_CASES.notifiedTwiceCallers,
         EXPLORER_SEED_CASES.failedInspectionCaller,
+        EXPLORER_SEED_CASES.tronCaller,
       ].toSorted(),
     )
   })
@@ -197,7 +201,7 @@ describe('the client over the routes', () => {
       pages += 1
       expect(page.lifecycles.length).toBeGreaterThan(0)
       expect(page.lifecycles.length).toBeLessThanOrEqual(2)
-      expect(page.matchingRequests).toBe(6)
+      expect(page.matchingRequests).toBe(7)
       for (const lifecycle of page.lifecycles) {
         seen.push(lifecycle.requestId)
         firstEventIds.push(lifecycle.firstEventId)
@@ -208,9 +212,9 @@ describe('the client over the routes', () => {
       expect(page.nextBefore).toBe(page.lifecycles.at(-1)?.firstEventId)
       before = page.nextBefore
     }
-    expect(pages).toBe(3)
+    expect(pages).toBe(4)
     expect(seen).toEqual(SEED_REQUEST_IDS_NEWEST_FIRST)
-    expect(firstEventIds).toEqual([12, 10, 7, 6, 4, 2])
+    expect(firstEventIds).toEqual([164, 12, 10, 7, 6, 4, 2])
     expect((await client.lifecycles(PREPROD, { before: 2 })).lifecycles).toEqual([])
   })
 
@@ -220,8 +224,8 @@ describe('the client over the routes', () => {
       EXPLORER_SEED_CASES.notifiedTwiceRequestId,
     ])
     expect(byRequestId.matchingRequests).toBe(1)
-    expect(byRequestId.totalRequests).toBe(6)
-    expect(byRequestId.totalEvents).toBe(12)
+    expect(byRequestId.totalRequests).toBe(7)
+    expect(byRequestId.totalEvents).toBe(15)
     const byCaller = await client.lifecycles(PREPROD, {
       search: EXPLORER_SEED_CASES.completeCaller.slice(10, 30).toUpperCase(),
     })
@@ -236,7 +240,7 @@ describe('the client over the routes', () => {
       EXPLORER_SEED_CASES.notifiedTwiceRequestId,
     ])
     expect((await client.lifecycles(PREPROD, { search: 'ffff0000' })).matchingRequests).toBe(0)
-    expect((await client.lifecycles(PREPROD, { search: '  ' })).matchingRequests).toBe(6)
+    expect((await client.lifecycles(PREPROD, { search: '  ' })).matchingRequests).toBe(7)
   })
 
   it('excludes callers and keeps a lifecycle that names none', async () => {
@@ -244,13 +248,14 @@ describe('the client over the routes', () => {
       excludeCallers: [`0x${EXPLORER_SEED_CASES.completeCaller.toUpperCase()}`],
     })
     expect(withoutOne.lifecycles.map((lifecycle) => lifecycle.requestId)).toEqual([
+      EXPLORER_SEED_CASES.tronRequestId,
       EXPLORER_SEED_CASES.attestationWithoutRequestId,
       EXPLORER_SEED_CASES.failedInspectionRequestId,
       EXPLORER_SEED_CASES.notifiedTwiceRequestId,
       EXPLORER_SEED_CASES.responseWithoutRequestId,
     ])
-    expect(withoutOne.matchingRequests).toBe(4)
-    expect(withoutOne.totalRequests).toBe(6)
+    expect(withoutOne.matchingRequests).toBe(5)
+    expect(withoutOne.totalRequests).toBe(7)
     const withoutAny = await client.lifecycles(PREPROD, {
       excludeCallers: await client.callers(PREPROD),
     })
@@ -262,7 +267,7 @@ describe('the client over the routes', () => {
     const withoutSecondCaller = await client.lifecycles(PREPROD, {
       excludeCallers: [EXPLORER_SEED_CASES.notifiedTwiceCallers[1]],
     })
-    expect(withoutSecondCaller.matchingRequests).toBe(5)
+    expect(withoutSecondCaller.matchingRequests).toBe(6)
   })
 
   it('a page counts the events of the matching requests', async () => {
@@ -276,9 +281,9 @@ describe('the client over the routes', () => {
         0,
       )
     const all = await client.lifecycles(PREPROD)
-    // Two of the twelve events of the seed belong to no request.
-    expect(all.totalEvents).toBe(12)
-    expect(all.matchingEvents).toBe(10)
+    // Two of the fifteen events of the seed belong to no request.
+    expect(all.totalEvents).toBe(15)
+    expect(all.matchingEvents).toBe(13)
     expect(all.matchingEvents).toBe(eventsOf(all))
 
     const searched = await client.lifecycles(PREPROD, {
@@ -291,18 +296,18 @@ describe('the client over the routes', () => {
     const excluded = await client.lifecycles(PREPROD, {
       excludeCallers: [EXPLORER_SEED_CASES.notifiedTwiceCallers[1]],
     })
-    expect(excluded.matchingRequests).toBe(5)
-    expect(excluded.matchingEvents).toBe(7)
+    expect(excluded.matchingRequests).toBe(6)
+    expect(excluded.matchingEvents).toBe(10)
     expect(excluded.matchingEvents).toBe(eventsOf(excluded))
 
     const firstPage = await client.lifecycles(PREPROD, { limit: 2 })
     expect(firstPage.nextBefore).not.toBeNull()
-    expect(eventsOf(firstPage)).toBeLessThan(10)
-    expect(firstPage.matchingEvents).toBe(10)
+    expect(eventsOf(firstPage)).toBeLessThan(13)
+    expect(firstPage.matchingEvents).toBe(13)
     const lastPage = await client.lifecycles(PREPROD, { limit: 2, before: 6 })
     expect(lastPage.lifecycles).toHaveLength(2)
-    expect(lastPage.matchingEvents).toBe(10)
-    expect((await client.lifecycles(PREPROD, { before: 2 })).matchingEvents).toBe(10)
+    expect(lastPage.matchingEvents).toBe(13)
+    expect((await client.lifecycles(PREPROD, { before: 2 })).matchingEvents).toBe(13)
   })
 
   it('answers 404 for an unknown network and an unknown request', async () => {
@@ -340,6 +345,9 @@ describe('the client over the routes', () => {
       'excludeCallers=abc',
       `excludeCallers=${EXPLORER_SEED_CASES.completeCaller},`,
       `search=${'a'.repeat(257)}`,
+      'destination=solana',
+      'destination=EVM',
+      'destination=',
     ]) {
       const answered = await errorOf(app.request(`/v1/networks/preprod/lifecycles?${query}`))
       expect([query, ...answered]).toEqual([query, 400, 'invalid_request'])
@@ -377,6 +385,14 @@ describe('the client over the routes', () => {
       ],
       [
         JSON.stringify({ ...wire, events: wire.events.toReversed() }),
+        (answering) => answering.lifecycle(PREPROD, requestId),
+      ],
+      [
+        JSON.stringify({ ...wire, destination: undefined }),
+        (answering) => answering.lifecycle(PREPROD, requestId),
+      ],
+      [
+        JSON.stringify({ ...wire, destination: 'solana' }),
         (answering) => answering.lifecycle(PREPROD, requestId),
       ],
     ]
@@ -467,7 +483,7 @@ describe('the client over the routes', () => {
 
   it('a search of fewer than three characters matches every lifecycle', async () => {
     const unsearched = await client.lifecycles(PREPROD)
-    expect(unsearched.matchingRequests).toBe(6)
+    expect(unsearched.matchingRequests).toBe(7)
     for (const search of ['ab', '0xab', ' 0XAB ', 'zz']) {
       const page = await client.lifecycles(PREPROD, { search })
       expect(page.matchingRequests).toBe(unsearched.matchingRequests)
@@ -566,6 +582,97 @@ describe('the client over the routes', () => {
     ).text()
     expect(body).toContain('indexer.preprod.example/tx/7')
     expect(body).not.toContain('inspection-token')
+  })
+})
+
+describe('the destination', () => {
+  it('each seed case carries the destination of its first readable request record', async () => {
+    const destinations = await Promise.all(
+      SEED_REQUEST_IDS_NEWEST_FIRST.map(async (requestId) => [
+        requestId,
+        (await seedLifecycle(requestId)).destination,
+      ]),
+    )
+    expect(Object.fromEntries(destinations)).toEqual({
+      [EXPLORER_SEED_CASES.tronRequestId]: 'tron',
+      [EXPLORER_SEED_CASES.notInspectedRequestId]: null,
+      [EXPLORER_SEED_CASES.attestationWithoutRequestId]: null,
+      [EXPLORER_SEED_CASES.failedInspectionRequestId]: null,
+      [EXPLORER_SEED_CASES.notifiedTwiceRequestId]: null,
+      [EXPLORER_SEED_CASES.responseWithoutRequestId]: null,
+      [EXPLORER_SEED_CASES.completeRequestId]: 'evm',
+    })
+    for (const requestId of SEED_REQUEST_IDS_NEWEST_FIRST) {
+      const lifecycle = await seedLifecycle(requestId)
+      expect(lifecycleToWire(lifecycle).destination).toBe(lifecycle.destination)
+      expect((await client.lifecycle(PREPROD, parseRequestIdHex(requestId)))?.destination).toBe(
+        lifecycle.destination,
+      )
+    }
+  })
+
+  it('narrows the page and its matching counts to each destination', async () => {
+    const expected = [
+      ['evm', EXPLORER_SEED_CASES.completeRequestId],
+      ['tron', EXPLORER_SEED_CASES.tronRequestId],
+    ] as const
+    for (const [destination, requestId] of expected) {
+      for (const answering of [service, client]) {
+        const page = await answering.lifecycles(PREPROD, { destination })
+        expect(page.lifecycles.map((lifecycle) => lifecycle.requestId)).toEqual([requestId])
+        expect(page.lifecycles.map((lifecycle) => lifecycle.destination)).toEqual([destination])
+        expect(page).toMatchObject({
+          nextBefore: null,
+          matchingRequests: 1,
+          matchingEvents: 3,
+          totalRequests: 7,
+          totalEvents: 15,
+        })
+      }
+      const answered = await app.request(
+        `/v1/networks/preprod/lifecycles?destination=${destination}`,
+      )
+      expect(
+        lifecyclePageWireSchema
+          .parse(await answered.json())
+          .lifecycles.map((lifecycle) => lifecycle.requestId),
+      ).toEqual([requestId])
+    }
+    expect(
+      (
+        await client.lifecycles(PREPROD, {
+          destination: 'tron',
+          excludeCallers: [EXPLORER_SEED_CASES.tronCaller],
+        })
+      ).matchingRequests,
+    ).toBe(0)
+    expect(
+      (
+        await client.lifecycles(PREPROD, {
+          destination: 'evm',
+          search: EXPLORER_SEED_CASES.completeCaller.slice(10, 30),
+        })
+      ).matchingRequests,
+    ).toBe(1)
+    expect(
+      (await client.lifecycles(MidnightNetwork.Preview, { destination: 'tron' })).lifecycles,
+    ).toEqual([])
+  })
+
+  it("the local stack's Tron lifecycle crosses the wire as the backend served it", async () => {
+    const lifecycle = await seedLifecycle(EXPLORER_SEED_CASES.tronRequestId)
+    expect(lifecycleToWire(lifecycle)).toEqual(LOCAL_TRON_LIFECYCLE_WIRE)
+    expect(overTheWire(LOCAL_TRON_LIFECYCLE_WIRE)).toEqual(lifecycle)
+    const inspection = lifecycle.signBidirectionalEvents[0]?.inspection
+    if (inspection === undefined || 'failed' in inspection || inspection.request === null) {
+      throw new Error('the Tron lifecycle lost its record')
+    }
+    expect(isTronRequest(inspection.request)).toBe(true)
+    expect(bytesToHex(calculateRequestId(inspection.request))).toBe(
+      EXPLORER_SEED_CASES.tronRequestId,
+    )
+    expect(lifecycle.signatureRespondedEvents).toHaveLength(1)
+    expect(lifecycle.respondBidirectionalEvents).toHaveLength(1)
   })
 })
 

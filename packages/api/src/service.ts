@@ -6,6 +6,8 @@ import type {
   RequestIdHex,
 } from '@sig-net/midnight'
 
+import type { RequestDestination } from './request-cell.ts'
+
 /**
  * What the explorer serves about the networks it reads. Every method that takes a network rejects
  * with an {@link ExplorerApiError} of code `unknown_network` when the explorer does not serve it.
@@ -75,6 +77,8 @@ export interface LifecyclesQuery {
   readonly before?: number | undefined
   /** The page size, {@link LIFECYCLES_DEFAULT_LIMIT} when omitted. */
   readonly limit?: number | undefined
+  /** Keeps the lifecycles of this destination: a lifecycle with no destination matches none. */
+  readonly destination?: RequestDestination | undefined
 }
 
 export const LIFECYCLES_DEFAULT_LIMIT = 50
@@ -88,7 +92,7 @@ export interface LifecyclePage {
   readonly lifecycles: readonly InspectedSignBidirectionalLifecycle[]
   /** The `before` of the next page, or null when this page holds the oldest match. */
   readonly nextBefore: number | null
-  /** How many lifecycles match the search and the excluded callers, on every page together. */
+  /** How many lifecycles match the query, on every page together, `before` and `limit` aside. */
   readonly matchingRequests: number
   /** How many events those matching lifecycles group, on every page together. */
   readonly matchingEvents: number
@@ -106,6 +110,11 @@ export interface InspectedSignBidirectionalLifecycle extends Omit<
   'signBidirectionalEvents'
 > {
   readonly firstEventId: number
+  /**
+   * The destination of the first notification whose inspection holds a request record, or null
+   * when none does.
+   */
+  readonly destination: RequestDestination | null
   readonly signBidirectionalEvents: readonly InspectedSignBidirectionalEvent[]
 }
 

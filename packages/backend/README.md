@@ -81,16 +81,21 @@ Every route answers JSON to `GET`. The routes under `/v1` are the contract the U
 | `/healthz`                                       | 200 `{"status":"live"}` whenever the process is up                                                                                                        |
 | `/readyz`                                        | 200 `{"status":"ready"}` from the moment every configured network's schema is migrated until a shutdown begins, 503 `{"status":"not ready"}` outside that |
 
-The lifecycles route takes four query parameters, each optional:
+The lifecycles route takes five query parameters, each optional:
 
 - `search`: a fragment of a request id or of a caller contract address, in any case and with an
   optional `0x`. A fragment shorter than 3 characters, once trimmed and cut of its `0x`, is no
   search and matches every lifecycle.
 - `excludeCallers`: a comma separated list of caller contract addresses whose lifecycles are left
   out. A lifecycle that names no caller is always kept.
+- `destination`: `evm` or `tron`, and any other value answers 400 `invalid_request`. The backend
+  checks the value and does not narrow the page by it.
 - `limit`: the page size, 50 by default, at most 200.
 - `before`: the `nextBefore` of the previous page, to read the page after it. `nextBefore` is null
   on the page that holds the oldest match.
+
+Each lifecycle carries `destination`, the chain its request targets (`evm` or `tron`), read from
+the first notification whose inspection holds a request record, or null when none does.
 
 A failure answers `{"error":{"code":"...","message":"..."}}`: 404 `unknown_network` for a network
 the backend does not serve, 404 `not_found` for any other path, 400 `invalid_request` for a query
