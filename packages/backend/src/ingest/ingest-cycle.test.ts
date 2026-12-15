@@ -352,6 +352,7 @@ describe('the ingest cycle', () => {
       blockAt: down,
       eventsIn: down,
       rawTransaction: down,
+      contractStateAfter: down,
     }
 
     expect(await cycle(neverAnswering)).toEqual({ kind: 'failed', error: 'the indexer is down' })

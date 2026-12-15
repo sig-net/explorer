@@ -84,6 +84,7 @@ export function blockOf(
         .filter((hash) => !withoutRaw.includes(hash))
         .map((hash) => [hash, rawOf(hash)]),
     ),
+    contractStates: {},
   }
 }
 

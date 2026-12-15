@@ -149,6 +149,21 @@ export function createIndexerSource({
         }
         return transaction.raw
       }),
+    contractStateAfter: (transactionHash, contractAddress) =>
+      redacted(async () => {
+        const address = normaliseContractAddressHex(contractAddress)
+        const { transactions } = await graphql(contractStatesSchema, CONTRACT_STATES_QUERY, {
+          hash: transactionHash,
+        })
+        const transaction = transactions[0]
+        if (transaction === undefined) {
+          throw new Error(`the indexer holds no transaction ${transactionHash}`)
+        }
+        return (
+          transaction.contractActions.findLast((action) => action.address === address)?.state ??
+          null
+        )
+      }),
   }
 }
 
@@ -160,6 +175,8 @@ const BLOCK_AT_QUERY =
   'query BlockAt($height: Int!) { block(offset: { height: $height }) { hash timestamp } }'
 const RAW_TRANSACTION_QUERY =
   'query RawTransaction($hash: HexEncoded!) { transactions(offset: { hash: $hash }) { raw } }'
+const CONTRACT_STATES_QUERY =
+  'query ContractStates($hash: HexEncoded!) { transactions(offset: { hash: $hash }) { contractActions { address state } } }'
 
 function lowerHex(hex: string): string {
   return hex.replace(/^0x/i, '').toLowerCase()
@@ -192,6 +209,11 @@ const blockAtSchema = z.object({
   block: z.object({ hash: hashSchema, timestamp: timestampSchema }).nullable(),
 })
 const rawTransactionSchema = z.object({ transactions: z.array(z.object({ raw: hexSchema })) })
+const contractStatesSchema = z.object({
+  transactions: z.array(
+    z.object({ contractActions: z.array(z.object({ address: hashSchema, state: hexSchema })) }),
+  ),
+})
 
 /**
  * `work`, rejected with a timeout once `timeoutMs` passes. The signal aborts at the same moment, for
