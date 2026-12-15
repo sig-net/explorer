@@ -121,6 +121,8 @@ function switchable(initial: MidnightSource): {
       blockAt: (height) => current.blockAt(height),
       eventsIn: (range) => current.eventsIn(range),
       rawTransaction: (hash) => current.rawTransaction(hash),
+      contractStateAfter: (transactionHash, contractAddress) =>
+        current.contractStateAfter(transactionHash, contractAddress),
     },
   }
 }

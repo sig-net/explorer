@@ -13,6 +13,8 @@ const QUERY_URL = `https://indexer.test/api/v0?project_id=${TOKEN}`
 const SIGNER = 'c423fca48329307ba00383e8c40cf1b3a83a7728a2b6721e863cfa16d25fb3ec'
 const RESPONDER = '627ef19bb1db09b4261e31a4f87a6b299581c3d635c409bad9ac4547370ef4d5'
 const RANGE = { fromBlock: 3389203, toBlock: 3389208 }
+const CALLER = '4890aeb5fb2eaee7dafe6c87ca73d34807ce61b92d4542c1c82e2296e5e2a728'
+const TRANSACTION_HASH = 'bf6343d6b766b86fcae35f1301b447caab99892aaad9d6d85f568377f8dce583'
 
 /** A responder event the test places before the signer's first one, in the same block. */
 const EARLIER_RESPONDER_EVENT_ROW: ContractEventRow = {
@@ -56,6 +58,11 @@ function eventsIndexer(rows: Readonly<Record<string, readonly ContractEventRow[]
       data: { contractEvents: rows[variables?.filter?.contractAddress ?? ''] ?? [] },
     }),
   )
+}
+
+/** An indexer whose one transaction holds `contractActions`, in order. */
+function actionsIndexer(contractActions: readonly { address: string; state: string }[]) {
+  return stubIndexer(() => Response.json({ data: { transactions: [{ contractActions }] } }))
 }
 
 function source(
@@ -155,6 +162,36 @@ describe('createIndexerSource', () => {
     stubIndexer(() => Response.json({ data: { transactions: [] } }))
     await expect(source().rawTransaction('aa'.repeat(32))).rejects.toThrow(
       `the indexer holds no transaction ${'aa'.repeat(32)}`,
+    )
+  })
+
+  it('serves the state the last of two actions on the contract left', async () => {
+    const fetchStub = actionsIndexer([
+      { address: CALLER.toUpperCase(), state: '0xBB01' },
+      { address: SIGNER, state: 'cc01' },
+      { address: CALLER, state: 'bb02' },
+    ])
+    await expect(source().contractStateAfter(TRANSACTION_HASH, CALLER)).resolves.toBe('bb02')
+    expect(fetchStub.mock.calls[0]?.[1]?.body).toContain(TRANSACTION_HASH)
+  })
+
+  it('serves the state the one action on the contract left', async () => {
+    actionsIndexer([
+      { address: CALLER, state: '0xBB01' },
+      { address: SIGNER, state: 'cc01' },
+    ])
+    await expect(source().contractStateAfter(TRANSACTION_HASH, `0x${CALLER}`)).resolves.toBe('bb01')
+  })
+
+  it('answers null for a transaction with no action on the contract', async () => {
+    actionsIndexer([{ address: SIGNER, state: 'cc01' }])
+    await expect(source().contractStateAfter(TRANSACTION_HASH, CALLER)).resolves.toBeNull()
+  })
+
+  it('rejects a contract state for a transaction the indexer does not hold', async () => {
+    stubIndexer(() => Response.json({ data: { transactions: [] } }))
+    await expect(source().contractStateAfter(TRANSACTION_HASH, CALLER)).rejects.toThrow(
+      `the indexer holds no transaction ${TRANSACTION_HASH}`,
     )
   })
 

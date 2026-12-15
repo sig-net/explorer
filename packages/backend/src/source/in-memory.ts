@@ -1,3 +1,5 @@
+import { normaliseContractAddressHex } from '@sig-net/explorer-lib'
+
 import type { MidnightSource, SourceBlock, SourceSignetEvent } from './port.ts'
 
 /** A {@link MidnightSource} over a chain a test builds and changes. */
@@ -15,6 +17,12 @@ export interface InMemoryBlock extends SourceBlock {
   readonly events: readonly SourceSignetEvent[]
   /** Raw transactions as hex, by transaction hash. */
   readonly rawTransactions: Readonly<Record<string, string>>
+  /**
+   * Serialised contract states by transaction hash, then by contract address: each as the
+   * transaction's last action on that contract left it. A transaction of `rawTransactions` that
+   * this omits acts on no contract.
+   */
+  readonly contractStates: Readonly<Record<string, Readonly<Record<string, string>>>>
 }
 
 /**
@@ -95,6 +103,20 @@ export function createInMemoryMidnightSource(
           }
         }
         throw new Error(`the in-memory source holds no transaction ${hash}`)
+      }),
+    contractStateAfter: (transactionHash, contractAddress) =>
+      answer(() => {
+        const address = normaliseContractAddressHex(contractAddress)
+        for (const block of chain) {
+          const states = block.contractStates[transactionHash]
+          if (states !== undefined || block.rawTransactions[transactionHash] !== undefined) {
+            const state = Object.entries(states ?? {}).find(
+              ([stateAddress]) => normaliseContractAddressHex(stateAddress) === address,
+            )
+            return state?.[1] ?? null
+          }
+        }
+        throw new Error(`the in-memory source holds no transaction ${transactionHash}`)
       }),
     appendBlock: append,
     replaceBlock(block: InMemoryBlock): void {
