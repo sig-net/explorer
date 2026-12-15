@@ -23,6 +23,7 @@ import {
   createRouter,
 } from '@tanstack/react-router'
 import { expect, test, vi } from 'vitest'
+import { userEvent } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
 
 import '@/index.css'
@@ -293,6 +294,30 @@ test('the destination cell names Ethereum, Tron, or nothing for a request whose 
     (row) => row.children[column]?.textContent,
   )
   expect(cells).toEqual(['Ethereum', 'Tron', ''])
+})
+
+test('a pending response explains the wait in the terms of its destination', async () => {
+  const screen = await renderWithRows([
+    { ...notified(), destination: 'evm' },
+    { ...notified(), destination: 'tron' },
+    { ...notified(), destination: null },
+  ])
+  const pending = screen.getByRole('button', { name: 'Pending' }).elements()
+  // Each row holds a pending signature and then a pending response.
+  expect(pending).toHaveLength(6)
+  for (const [index, explanation] of [
+    [1, 'which takes up to 15 minutes on an EVM chain.'],
+    [3, 'once the foreign transaction is solidified on Tron.'],
+    [5, 'once the foreign transaction is final on its destination chain, which can take minutes.'],
+  ] as const) {
+    const button = pending[index]
+    if (button === undefined) {
+      throw new Error(`expected a pending button at ${index}`)
+    }
+    await userEvent.hover(button)
+    await expect.element(screen.getByText(explanation, { exact: false })).toBeVisible()
+    await userEvent.unhover(button)
+  }
 })
 
 test('verifies a signature against the request the lifecycle carries', async () => {

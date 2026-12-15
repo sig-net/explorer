@@ -133,12 +133,12 @@ export function checkAttestedOutput(
   }
   const source = execution.status === 'evm-traced' ? 'evm-node' : 'tron-node'
   const { request, transactionOutput } = execution
-  const read = source === 'evm-node' ? 'the trace' : 'the receipt'
+  const wording = MISMATCH_WORDING[source]
   if (transactionOutput.status === 'unreadable') {
     return {
       status: 'mismatch',
       source,
-      reason: `${read} yields no output: ${transactionOutput.reason}`,
+      reason: `${wording.unreadable} yields no output: ${transactionOutput.reason}`,
     }
   }
   const { trace } = transactionOutput
@@ -159,7 +159,7 @@ export function checkAttestedOutput(
     return {
       status: 'mismatch',
       source,
-      reason: `the return data of ${read} yields no respond output: ${error instanceof Error ? error.message : String(error)}`,
+      reason: `${wording.returnData} yields no respond output: ${error instanceof Error ? error.message : String(error)}`,
     }
   }
   if (attested(serializedOutput)) {
@@ -168,6 +168,23 @@ export function checkAttestedOutput(
   return {
     status: 'mismatch',
     source,
-    reason: `${read} yields ${widthMismatch(serializedOutput) ?? 'an output of another hash'}`,
+    reason: `${wording.output} yields ${widthMismatch(serializedOutput) ?? 'an output of another hash'}`,
   }
 }
+
+/** What a mismatch from a destination's node names as the thing that yields the output. */
+const MISMATCH_WORDING = {
+  'evm-node': {
+    unreadable: 'the traced transaction',
+    returnData: 'the traced return data',
+    output: 'the trace',
+  },
+  'tron-node': {
+    unreadable: 'the receipt',
+    returnData: 'the return data of the receipt',
+    output: 'the receipt',
+  },
+} as const satisfies Record<
+  Exclude<AttestedOutputSource, 'mpc-cache'>,
+  { readonly unreadable: string; readonly returnData: string; readonly output: string }
+>

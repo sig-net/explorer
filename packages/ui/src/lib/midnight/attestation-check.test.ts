@@ -112,7 +112,9 @@ test('a trace that yields another output, no output or no respond output is a mi
   })
   expect(checkAttestedOutput(EXECUTED_ATTESTATION, traced('0x1234'))).toMatchObject({
     status: 'mismatch',
-    reason: expect.stringContaining('not whole ABI words'),
+    reason: expect.stringMatching(
+      /^the traced return data yields no respond output: .*not whole ABI words/,
+    ),
   })
   expect(
     checkAttestedOutput(EXECUTED_ATTESTATION, {
@@ -120,7 +122,11 @@ test('a trace that yields another output, no output or no respond output is a mi
       request: REQUEST,
       transactionOutput: { status: 'unreadable', reason: 'the call reverted' },
     }),
-  ).toMatchObject({ status: 'mismatch', reason: expect.stringContaining('the call reverted') })
+  ).toEqual({
+    status: 'mismatch',
+    source: 'evm-node',
+    reason: 'the traced transaction yields no output: the call reverted',
+  })
 })
 
 test('with no output obtained the check is unavailable, with the reason', () => {
@@ -191,5 +197,18 @@ test('a Tron receipt that yields another output or none is a mismatch from the t
     status: 'mismatch',
     source: 'tron-node',
     reason: 'the receipt yields no output: the call reverted (REVERT)',
+  })
+  expect(
+    checkAttestedOutput(
+      LOCAL_TRON_ATTESTATION,
+      fromTronReceipt({
+        status: 'read',
+        trace: { kind: EvmTraceOutputKind.Output, returnData: hexToBytes('0x1234') },
+      }),
+    ),
+  ).toMatchObject({
+    status: 'mismatch',
+    source: 'tron-node',
+    reason: expect.stringMatching(/^the return data of the receipt yields no respond output: /),
   })
 })
