@@ -196,15 +196,14 @@ const MISSING_NOTIFICATION_EXPLANATION =
   "No Sign Bidirectional Event on the configured Signet signer declares this request id, so the request's time, caller and record are unknown. The responses answer a request the MPC saw elsewhere: notified on another Signet signer, or never notified at all."
 
 function pendingResponseExplanation(destination: RequestDestination | null): string {
-  const waiting = 'Waiting for the MPC to attest the response.'
-  switch (destination) {
-    case 'evm':
-      return `${waiting} An attestation is only expected once the foreign transaction is finalised, which takes up to 15 minutes on an EVM chain.`
-    case 'tron':
-      return `${waiting} An attestation is only expected once the foreign transaction is solidified on Tron.`
-    case null:
-      return `${waiting} An attestation is only expected once the foreign transaction is final on its destination chain, which can take minutes.`
-  }
+  return destination === null
+    ? 'Waiting for the MPC to attest the response. An attestation is only expected once the foreign transaction is final on its destination chain, which can take minutes.'
+    : PENDING_RESPONSE_EXPLANATIONS[destination]
+}
+
+const PENDING_RESPONSE_EXPLANATIONS: Readonly<Record<RequestDestination, string>> = {
+  evm: 'Waiting for the MPC to attest the response. An attestation is only expected once the foreign transaction is finalised, which takes up to 15 minutes on an EVM chain.',
+  tron: 'Waiting for the MPC to attest the response. An attestation is only expected once the foreign transaction is solidified on Tron.',
 }
 
 /** The cell content of a lifecycle that holds responses and no request notification. */

@@ -42,10 +42,7 @@ import {
   EVM_SIGNED_REQUEST_MPC_ROOT_KEY,
   EVM_SIGNED_REQUEST_SIGNING_KEY,
 } from '@/lib/midnight/evm-sign-bidirectional-event.fixture'
-import {
-  EXECUTED_TRUE_ATTESTATION,
-  FIXTURE_MPC_ROOT_KEY,
-} from '@/lib/midnight/respond-bidirectional-event.fixture'
+import { EVM_SIGNED_REQUEST_EXECUTED_TRUE_ATTESTATION } from '@/lib/midnight/evm-respond-bidirectional-event.fixture'
 import {
   LOCAL_TRON_REQUEST,
   LOCAL_TRON_SIGNED_TRANSACTION_HEX,
@@ -383,14 +380,14 @@ test("reads the MPC output cache with the server's signer address", async () => 
           ...lifecycle,
           respondBidirectionalEvents: lifecycle.respondBidirectionalEvents.map((event) => ({
             ...event,
-            record: EXECUTED_TRUE_ATTESTATION,
+            record: EVM_SIGNED_REQUEST_EXECUTED_TRUE_ATTESTATION,
           })),
         },
       ],
       {
         config: {
           ...EVM_SIGNED_REQUEST_CONFIG,
-          mpcRootPublicKey: FIXTURE_MPC_ROOT_KEY,
+          mpcRootPublicKey: EVM_SIGNED_REQUEST_MPC_ROOT_KEY,
           mpcOutputCacheUrl: 'https://cache.example/v1/',
         },
         service,

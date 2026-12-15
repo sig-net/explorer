@@ -15,9 +15,8 @@ import {
   verifyRespondBidirectionalAttestation,
 } from '@sig-net/midnight'
 
-import type { EvmTransactionOutput } from '@/lib/midnight/evm-transaction-output'
 import { parseMpcRootPublicKey } from '@/lib/midnight/network'
-import type { TronTransactionOutput } from '@/lib/midnight/tron-transaction-output'
+import type { TransactionOutput } from '@/lib/midnight/transaction-output'
 
 /** Whether a posted attestation is by the requesting contract's response key, and over what. */
 export type AttestationCheck =
@@ -63,12 +62,12 @@ export type AttestedExecution =
   | {
       readonly status: 'evm-traced'
       readonly request: SignBidirectionalEvent
-      readonly transactionOutput: EvmTransactionOutput
+      readonly transactionOutput: TransactionOutput
     }
   | {
       readonly status: 'tron-receipt'
       readonly request: SignBidirectionalEvent<TronTriggerSmartContractTxParams>
-      readonly transactionOutput: TronTransactionOutput
+      readonly transactionOutput: TransactionOutput
     }
   /** No output to check against, and why. */
   | { readonly status: 'unavailable'; readonly reason: string }

@@ -183,8 +183,7 @@ async function firstOutput<TOutput>(
   load: (transaction: string) => Promise<TOutput>,
 ): Promise<TOutput> {
   let failure: unknown = new Error('no valid signature, so no signed transaction to read')
-  // Each valid EVM signature signs the same transaction into a different hash, and one at most is
-  // mined: the loop tries each.
+  // The valid signatures can name several signed transactions, and one at most is on chain.
   for (const transaction of transactions) {
     try {
       return await load(transaction)
@@ -244,7 +243,7 @@ async function recoverExecution(
     }
   }
   if (request === undefined) {
-    reasons.push('no request record could be read, so no transaction to trace')
+    reasons.push('no request record could be read, so no signed transaction to read')
     return { status: 'unavailable', reason: reasons.join(', and ') }
   }
   if (isTronRequest(request)) {
