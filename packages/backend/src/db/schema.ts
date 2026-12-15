@@ -59,8 +59,9 @@ export interface TransactionsTable {
 
 /**
  * What the inspection of one transaction found: its call chains and, under the id of each sign
- * bidirectional event it emitted, the request cell that notification wrote or the reason reading
- * it failed, or the reason the inspection of the whole transaction failed.
+ * bidirectional event it emitted, the notified request cell as the transaction wrote it or, failing
+ * that, as its caller's public state held it after the transaction, or the reason reading it
+ * failed, or the reason the inspection of the whole transaction failed.
  */
 export type StoredInspection =
   | {

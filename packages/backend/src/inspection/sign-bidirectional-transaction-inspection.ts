@@ -57,7 +57,7 @@ export function inspectTransactionForStorage(
 }
 
 /** A decoded sign bidirectional event, whose transaction the inspection reads. */
-type InspectedNotification = SignBidirectionalLifecycle['signBidirectionalEvents'][number]
+export type InspectedNotification = SignBidirectionalLifecycle['signBidirectionalEvents'][number]
 
 type Call = ContractCall<Proofish>
 
