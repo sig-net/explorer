@@ -1,4 +1,4 @@
-import type { InspectedSignBidirectionalLifecycle } from '@sig-net/explorer-api'
+import type { InspectedSignBidirectionalLifecycle, RequestDestination } from '@sig-net/explorer-api'
 import { useRouter } from '@tanstack/react-router'
 import { ChevronDown, ChevronUp, EyeOff, Link, ListFilter } from 'lucide-react'
 import { type ReactNode, useId, useState } from 'react'
@@ -39,6 +39,126 @@ import { formatDuration, formatLocalTimestamp } from '@/lib/format'
 import { REQUEST_DESTINATION_LABELS } from '@/lib/midnight/request-destination'
 import { signBidirectionalLifecycleDurationMs } from '@/lib/midnight/sign-bidirectional-lifecycle'
 
+/**
+ * The given lifecycles, one expandable row each. `emptyText` fills the body when there are none.
+ * With `expandSoleRow`, a row that is the only one starts expanded. `filterPanel` opens under the
+ * header from the button at its end, which carries `activeFilterCount` in a bubble while it is above
+ * zero, and `onExcludeCaller` receives the caller whose hide button in a row is pressed.
+ *
+ * `loading` is true while the lifecycles are being read: an empty body shows the load in place of
+ * `emptyText`, and the "Load more" row, shown while `onLoadMore` is given, is disabled.
+ */
+export function SignBidirectionalLifecycleTable({
+  lifecycles,
+  emptyText,
+  expandSoleRow,
+  loading,
+  filterPanel,
+  activeFilterCount,
+  onExcludeCaller,
+  onLoadMore,
+}: {
+  lifecycles: readonly InspectedSignBidirectionalLifecycle[]
+  emptyText: string
+  expandSoleRow: boolean
+  loading: boolean
+  filterPanel: ReactNode
+  activeFilterCount: number
+  onExcludeCaller: (caller: string) => void
+  onLoadMore: (() => void) | null
+}) {
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  // This wrapper fills the height the page has left. The table component scrolls inside its own
+  // container, which shrinks to the wrapper and keeps the header stuck to its top, and an empty
+  // body's notice takes the height below it.
+  return (
+    <div className="bg-card flex min-h-64 flex-1 flex-col overflow-hidden rounded-lg border *:data-[slot=table-container]:min-h-0 *:data-[slot=table-container]:overflow-y-auto">
+      <Table>
+        {/* The table collapses its borders, so a border on the header's row belongs to the
+              table's border grid and scrolls away with the body. An inset shadow is painted by
+              the header's own box, which follows the sticky offset. */}
+        <TableHeader className="bg-muted sticky top-0 z-10 shadow-[inset_0_-1px_0_var(--border)] [&_tr]:border-b-0">
+          <TableRow>
+            <TableHead className="w-10">
+              <span className="sr-only">Event details</span>
+            </TableHead>
+            {COLUMNS.map((column) => (
+              <TableHead key={column}>{column}</TableHead>
+            ))}
+            <TableHead className="w-10 text-right">
+              <span className="relative inline-flex">
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Toggle
+                        size="sm"
+                        aria-label="Filters"
+                        pressed={filtersOpen}
+                        onPressedChange={setFiltersOpen}
+                        className="text-muted-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:hover:bg-primary/90"
+                      />
+                    }
+                  >
+                    <ListFilter />
+                  </TooltipTrigger>
+                  <TooltipContent>{activeFiltersText(activeFilterCount)}</TooltipContent>
+                </Tooltip>
+                {activeFilterCount > 0 && (
+                  // Outside the theme's palette on purpose, so the count stands out from the header
+                  // whether or not the toggle is pressed.
+                  <Badge className="pointer-events-none absolute -top-1.5 -right-1.5 h-4 min-w-4 bg-orange-500 px-1 text-[10px] text-white">
+                    {activeFilterCount}
+                    <span className="sr-only">active filters</span>
+                  </Badge>
+                )}
+              </span>
+            </TableHead>
+          </TableRow>
+          {/* The row's background covers the header's inset divider, so the cell paints its own. */}
+          {filtersOpen && (
+            <TableRow className="bg-card border-t hover:bg-card">
+              <TableCell
+                colSpan={COLUMN_COUNT}
+                className="whitespace-normal shadow-[inset_0_-1px_0_var(--border)]"
+              >
+                {filterPanel}
+              </TableCell>
+            </TableRow>
+          )}
+        </TableHeader>
+        <TableBody className="[&_tr:last-child]:border-b">
+          {lifecycles.map((lifecycle) => (
+            <LifecycleRow
+              key={lifecycle.requestId}
+              lifecycle={lifecycle}
+              expandedByDefault={expandSoleRow && lifecycles.length === 1}
+              onExcludeCaller={onExcludeCaller}
+            />
+          ))}
+          {onLoadMore !== null && lifecycles.length > 0 && (
+            <TableRow className="hover:bg-transparent">
+              <TableCell colSpan={COLUMN_COUNT} className="text-center">
+                <Button variant="outline" size="sm" disabled={loading} onClick={onLoadMore}>
+                  {loading && <Spinner />}
+                  Load more
+                </Button>
+              </TableCell>
+            </TableRow>
+          )}
+        </TableBody>
+      </Table>
+      {lifecycles.length === 0 &&
+        (loading ? (
+          <SpinnerSplash spinnerLabel="Loading" title="Loading Sig Network events" />
+        ) : (
+          <Empty>
+            <EmptyDescription>{emptyText}</EmptyDescription>
+          </Empty>
+        ))}
+    </div>
+  )
+}
+
 /** Entries shown in one cell before the rest collapse into an ellipsis. */
 const MAX_STACKED = 3
 
@@ -74,6 +194,17 @@ function Timestamps({ dates, since }: { dates: readonly Date[]; since?: Date }) 
 
 const MISSING_NOTIFICATION_EXPLANATION =
   "No Sign Bidirectional Event on the configured Signet signer declares this request id, so the request's time, caller and record are unknown. The responses answer a request the MPC saw elsewhere: notified on another Signet signer, or never notified at all."
+
+function pendingResponseExplanation(destination: RequestDestination | null): string {
+  return destination === null
+    ? 'Waiting for the MPC to attest the response. An attestation is only expected once the foreign transaction is final on its destination chain, which can take minutes.'
+    : PENDING_RESPONSE_EXPLANATIONS[destination]
+}
+
+const PENDING_RESPONSE_EXPLANATIONS: Readonly<Record<RequestDestination, string>> = {
+  evm: 'Waiting for the MPC to attest the response. An attestation is only expected once the foreign transaction is finalised, which takes up to 15 minutes on an EVM chain.',
+  tron: 'Waiting for the MPC to attest the response. An attestation is only expected once the foreign transaction is solidified on Tron.',
+}
 
 /** The cell content of a lifecycle that holds responses and no request notification. */
 function WithoutNotification({ children }: { children: ReactNode }) {
@@ -271,7 +402,7 @@ function LifecycleRow({
         </TableCell>
         <TableCell>
           {respondBidirectionalEvents.length === 0 ? (
-            <PendingIcon tooltip="Waiting for the MPC to attest the response. An attestation is only expected once the foreign transaction is final on its destination chain, which can take minutes." />
+            <PendingIcon tooltip={pendingResponseExplanation(lifecycle.destination)} />
           ) : (
             <Timestamps
               dates={respondBidirectionalEvents.map((event) => event.source.blockTimestamp)}
@@ -320,124 +451,4 @@ function activeFiltersText(count: number): string {
     return 'Show more filters'
   }
   return count === 1 ? '1 filter active' : `${String(count)} filters active`
-}
-
-/**
- * The given lifecycles, one expandable row each. `emptyText` fills the body when there are none.
- * With `expandSoleRow`, a row that is the only one starts expanded. `filterPanel` opens under the
- * header from the button at its end, which carries `activeFilterCount` in a bubble while it is above
- * zero, and `onExcludeCaller` receives the caller whose hide button in a row is pressed.
- *
- * `loading` is true while the lifecycles are being read: an empty body shows the load in place of
- * `emptyText`, and the "Load more" row, shown while `onLoadMore` is given, is disabled.
- */
-export function SignBidirectionalLifecycleTable({
-  lifecycles,
-  emptyText,
-  expandSoleRow,
-  loading,
-  filterPanel,
-  activeFilterCount,
-  onExcludeCaller,
-  onLoadMore,
-}: {
-  lifecycles: readonly InspectedSignBidirectionalLifecycle[]
-  emptyText: string
-  expandSoleRow: boolean
-  loading: boolean
-  filterPanel: ReactNode
-  activeFilterCount: number
-  onExcludeCaller: (caller: string) => void
-  onLoadMore: (() => void) | null
-}) {
-  const [filtersOpen, setFiltersOpen] = useState(false)
-  // This wrapper fills the height the page has left. The table component scrolls inside its own
-  // container, which shrinks to the wrapper and keeps the header stuck to its top, and an empty
-  // body's notice takes the height below it.
-  return (
-    <div className="bg-card flex min-h-64 flex-1 flex-col overflow-hidden rounded-lg border *:data-[slot=table-container]:min-h-0 *:data-[slot=table-container]:overflow-y-auto">
-      <Table>
-        {/* The table collapses its borders, so a border on the header's row belongs to the
-              table's border grid and scrolls away with the body. An inset shadow is painted by
-              the header's own box, which follows the sticky offset. */}
-        <TableHeader className="bg-muted sticky top-0 z-10 shadow-[inset_0_-1px_0_var(--border)] [&_tr]:border-b-0">
-          <TableRow>
-            <TableHead className="w-10">
-              <span className="sr-only">Event details</span>
-            </TableHead>
-            {COLUMNS.map((column) => (
-              <TableHead key={column}>{column}</TableHead>
-            ))}
-            <TableHead className="w-10 text-right">
-              <span className="relative inline-flex">
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <Toggle
-                        size="sm"
-                        aria-label="Filters"
-                        pressed={filtersOpen}
-                        onPressedChange={setFiltersOpen}
-                        className="text-muted-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:hover:bg-primary/90"
-                      />
-                    }
-                  >
-                    <ListFilter />
-                  </TooltipTrigger>
-                  <TooltipContent>{activeFiltersText(activeFilterCount)}</TooltipContent>
-                </Tooltip>
-                {activeFilterCount > 0 && (
-                  // Outside the theme's palette on purpose, so the count stands out from the header
-                  // whether or not the toggle is pressed.
-                  <Badge className="pointer-events-none absolute -top-1.5 -right-1.5 h-4 min-w-4 bg-orange-500 px-1 text-[10px] text-white">
-                    {activeFilterCount}
-                    <span className="sr-only">active filters</span>
-                  </Badge>
-                )}
-              </span>
-            </TableHead>
-          </TableRow>
-          {/* The row's background covers the header's inset divider, so the cell paints its own. */}
-          {filtersOpen && (
-            <TableRow className="bg-card border-t hover:bg-card">
-              <TableCell
-                colSpan={COLUMN_COUNT}
-                className="whitespace-normal shadow-[inset_0_-1px_0_var(--border)]"
-              >
-                {filterPanel}
-              </TableCell>
-            </TableRow>
-          )}
-        </TableHeader>
-        <TableBody className="[&_tr:last-child]:border-b">
-          {lifecycles.map((lifecycle) => (
-            <LifecycleRow
-              key={lifecycle.requestId}
-              lifecycle={lifecycle}
-              expandedByDefault={expandSoleRow && lifecycles.length === 1}
-              onExcludeCaller={onExcludeCaller}
-            />
-          ))}
-          {onLoadMore !== null && lifecycles.length > 0 && (
-            <TableRow className="hover:bg-transparent">
-              <TableCell colSpan={COLUMN_COUNT} className="text-center">
-                <Button variant="outline" size="sm" disabled={loading} onClick={onLoadMore}>
-                  {loading && <Spinner />}
-                  Load more
-                </Button>
-              </TableCell>
-            </TableRow>
-          )}
-        </TableBody>
-      </Table>
-      {lifecycles.length === 0 &&
-        (loading ? (
-          <SpinnerSplash spinnerLabel="Loading" title="Loading Sig Network events" />
-        ) : (
-          <Empty>
-            <EmptyDescription>{emptyText}</EmptyDescription>
-          </Empty>
-        ))}
-    </div>
-  )
 }

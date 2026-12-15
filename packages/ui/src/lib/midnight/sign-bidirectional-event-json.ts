@@ -35,7 +35,7 @@ export interface EvmType2TxParamsJson {
   gasLimit: JsonInteger
   to: string
   value: JsonInteger
-  calldata: EvmCalldataJson | null
+  calldata: CalldataJson | null
   accessListEntryCount: JsonInteger
   accessList: { address: string; storageKeyCount: JsonInteger; storageKeys: string[] }[]
 }
@@ -51,10 +51,10 @@ export interface TronTriggerSmartContractTxParamsJson {
   /** The 21 bytes, `41` first. */
   contractAddress: string
   callValue: JsonInteger
-  calldata: EvmCalldataJson | null
+  calldata: CalldataJson | null
 }
 
-export interface EvmCalldataJson {
+export interface CalldataJson {
   selector: string
   noWords: JsonInteger
   words: string[]
@@ -73,7 +73,7 @@ function textOrHex(bytes: Uint8Array): string {
   return text.includes(REPLACEMENT_CHARACTER) ? bytesToHex(bytes) : text
 }
 
-function evmCalldataJson(calldata: Maybe<EvmCalldata>): EvmCalldataJson | null {
+function calldataJson(calldata: Maybe<EvmCalldata>): CalldataJson | null {
   return calldata.is_some
     ? {
         selector: bytesToHex(calldata.value.selector),
@@ -92,7 +92,7 @@ function evmType2TxParamsJson(txParams: EvmType2TxParams): EvmType2TxParamsJson 
     gasLimit: jsonInteger(txParams.gasLimit),
     to: bytesToHex(txParams.to),
     value: jsonInteger(txParams.value),
-    calldata: evmCalldataJson(txParams.calldata),
+    calldata: calldataJson(txParams.calldata),
     accessListEntryCount: jsonInteger(txParams.accessListEntryCount),
     accessList: txParams.accessList.map((entry) => ({
       address: bytesToHex(entry.address),
@@ -113,7 +113,7 @@ function tronTriggerSmartContractTxParamsJson(
     feeLimit: jsonInteger(txParams.feeLimit),
     contractAddress: bytesToHex(txParams.contractAddress),
     callValue: jsonInteger(txParams.callValue),
-    calldata: evmCalldataJson(txParams.calldata),
+    calldata: calldataJson(txParams.calldata),
   }
 }
 
