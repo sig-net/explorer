@@ -1,5 +1,10 @@
 import type { InspectedSignBidirectionalLifecycle } from '@sig-net/explorer-api'
-import type { RequestIdHex, SignBidirectionalEvent } from '@sig-net/midnight'
+import {
+  type AnySignBidirectionalEvent,
+  isEvmRequest,
+  isTronRequest,
+  type RequestIdHex,
+} from '@sig-net/midnight'
 import { useEffect, useState } from 'react'
 
 import { useMidnight } from '@/components/contexts/MidnightContext'
@@ -81,7 +86,7 @@ async function recoverExecution(
   signerContractAddress: string | null,
   networkId: string,
   requestId: RequestIdHex,
-  request: SignBidirectionalEvent | undefined,
+  request: AnySignBidirectionalEvent | undefined,
   signedTransactionHashes: readonly string[],
 ): Promise<AttestedExecution> {
   const reasons: string[] = []
@@ -106,6 +111,10 @@ async function recoverExecution(
   }
   if (request === undefined) {
     reasons.push('no request record could be read, so no transaction to trace')
+    return { status: 'unavailable', reason: reasons.join(', and ') }
+  }
+  if (isTronRequest(request)) {
+    reasons.push('tracing a Tron transaction is not available')
     return { status: 'unavailable', reason: reasons.join(', and ') }
   }
   const rpcUrl = evmRpcUrl(config, request.txParams.chainId)
@@ -160,9 +169,10 @@ export function useLifecycleVerification(
       const requests = signBidirectionalEvents.flatMap(({ inspection }) =>
         'failed' in inspection || inspection.request === null ? [] : [inspection.request],
       )
+      const evmRequests = requests.filter(isEvmRequest)
       const signedTransactionHashes = new Map<number, string>()
       for (const { record, source } of signatureRespondedEvents) {
-        for (const request of requests) {
+        for (const request of evmRequests) {
           const check = checkSignature(mpcRootPublicKey, request, record)
           if (check.status === 'valid') {
             signedTransactionHashes.set(source.id, check.evmTransactionHash)

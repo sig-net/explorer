@@ -7,14 +7,13 @@ import {
   Transaction,
   type Transcript,
 } from '@midnightntwrk/ledger-v9'
-import type { ContractCallNode, RequestCellWire } from '@sig-net/explorer-api'
-import type { SignBidirectionalLifecycle } from '@sig-net/explorer-lib'
 import {
-  bytesToHex,
-  decodeEvmType2SignBidirectionalEvent,
-  hexToBytes,
-  TxParamType,
-} from '@sig-net/midnight'
+  type ContractCallNode,
+  decodeRequestCell,
+  type RequestCellWire,
+} from '@sig-net/explorer-api'
+import type { SignBidirectionalLifecycle } from '@sig-net/explorer-lib'
+import { bytesToHex, hexToBytes } from '@sig-net/midnight'
 
 import type { StoredInspection } from '../db/schema.ts'
 
@@ -65,7 +64,7 @@ type Call = ContractCall<Proofish>
 /**
  * The request cell `notification` points at, in its wire form.
  *
- * @throws {Error} When the cell is not a decodable evmType2 request record.
+ * @throws {Error} When {@link decodeRequestCell} refuses the cell.
  */
 function requestCellOf(
   calls: readonly Call[],
@@ -81,10 +80,7 @@ function requestCellOf(
   if (cell === null) {
     return null
   }
-  const request = decodeEvmType2SignBidirectionalEvent(cell, 'the request record in the transcript')
-  if (request.txParamType !== TxParamType.evmType2) {
-    throw new Error(`unsupported txParamType ${String(request.txParamType)}`)
-  }
+  decodeRequestCell(cell, 'the request record in the transcript')
   return { value: cell.value.map((atom) => bytesToHex(atom)), alignment: cell.alignment }
 }
 

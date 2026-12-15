@@ -1,5 +1,5 @@
 import type { InspectedSignBidirectionalEvent } from '@sig-net/explorer-api'
-import type { SignatureRespondedEvent } from '@sig-net/midnight'
+import { isTronRequest, type SignatureRespondedEvent } from '@sig-net/midnight'
 import { CircleCheck, CircleX } from 'lucide-react'
 
 import { useMidnight } from '@/components/contexts/MidnightContext'
@@ -31,6 +31,13 @@ function NotificationSignatureCheck({
   const { request } = inspection
   if (request === null) {
     return <span className="text-muted-foreground">its transaction stores no request</span>
+  }
+  if (isTronRequest(request)) {
+    return (
+      <span className="text-muted-foreground">
+        the signature check is not available for a Tron request
+      </span>
+    )
   }
   const check = checkSignature(config.mpcRootPublicKey, request, response)
   if (check.status === 'no-root-key') {

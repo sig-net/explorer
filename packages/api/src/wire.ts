@@ -6,16 +6,15 @@ import {
   type StoredSignetMiscEvent,
 } from '@sig-net/explorer-lib'
 import {
+  type AnySignBidirectionalEvent,
   bytesToHex,
-  decodeEvmType2SignBidirectionalEvent,
   hexToBytes,
   MidnightNetwork,
-  type SignBidirectionalEvent,
   SignetEventName,
-  TxParamType,
 } from '@sig-net/midnight'
 import { z } from 'zod'
 
+import { decodeRequestCell } from './request-cell.ts'
 import {
   type ContractCallNode,
   EXPLORER_API_ERROR_CODES,
@@ -204,8 +203,8 @@ export function lifecycleFromWire(wire: LifecycleWire): InspectedSignBidirection
 }
 
 /**
- * Decodes a wire inspection. A request cell that is not a decodable evmType2 request record makes
- * the inspection a failed one, with the decoder's reason.
+ * Decodes a wire inspection. A request cell that {@link decodeRequestCell} refuses makes the
+ * inspection a failed one, with the decoder's reason.
  */
 export function inspectionFromWire(
   wire: SignBidirectionalInspectionWire,
@@ -217,19 +216,13 @@ export function inspectionFromWire(
     return { callChains: wire.callChains, request: null, requestCell: null }
   }
   let requestCell: RequestCell
-  let request: SignBidirectionalEvent
+  let request: AnySignBidirectionalEvent
   try {
     requestCell = {
       value: wire.requestCell.value.map((atom) => hexToBytes(atom)),
       alignment: wire.requestCell.alignment,
     }
-    request = decodeEvmType2SignBidirectionalEvent(
-      requestCell,
-      'the request record in the transcript',
-    )
-    if (request.txParamType !== TxParamType.evmType2) {
-      throw new Error(`unsupported txParamType ${String(request.txParamType)}`)
-    }
+    request = decodeRequestCell(requestCell, 'the request record in the transcript')
   } catch (error) {
     return { failed: error instanceof Error ? error.message : String(error) }
   }

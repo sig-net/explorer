@@ -321,11 +321,11 @@ The Signet contracts' events are unauthenticated: anyone can post a Signature Re
 declaring any request id. Under each posted signature, the Signature Check list judges it against
 every Sign Bidirectional Notification of the same request id, numbered as the notification tabs are.
 For each notification it takes the request record from the transaction inspection, derives that
-request's signing key, and asks the SDK's `verifySignatureRespondedEvent` whether the signature,
-over the transaction the request describes, recovers to that key
+request's signing key, and asks the SDK's `verifyEvmSignatureRespondedEvent` whether the
+signature, over the transaction the request describes, recovers to that key
 (`packages/ui/src/lib/midnight/signature-check.ts`). A line reads "valid for key" or "not valid for
 key" with the key it was judged against. A notification whose transaction stores no request has
-nothing to check.
+nothing to check, and for a Tron request the line says the check is not available.
 
 A valid line also carries the EVM transaction hash, with a link to the transaction on Etherscan. The
 hash is the Keccak-256 of the signed transaction's bytes, signature included, so it exists only for

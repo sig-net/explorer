@@ -215,8 +215,11 @@ describe('createIndexerSource', () => {
           () => 'resolved',
           (error: unknown) => (error instanceof Error ? error.message : String(error)),
         )
-      expect(rejection).toContain('the indexer rejected the query: no access with ')
-      expect(rejection).toContain('REDACTED')
+      expect(rejection).toContain(
+        echo === queryUrl
+          ? 'the indexer rejected the query: no access with https://indexer.test/api/v0'
+          : 'the indexer rejected the query: no access with project_id=REDACTED',
+      )
       for (const form of [token, encoded, encoded.toLowerCase(), 'oj ect', 'oj+ect', 'oj%20ect']) {
         expect(rejection).not.toContain(form)
       }
