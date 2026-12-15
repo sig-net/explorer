@@ -169,7 +169,7 @@ function ExplorerList() {
   const navigate = Route.useNavigate()
   const [linkedReads, setLinkedReads] = useState(0)
   const linked = useLinkedLifecycle(service, network, requestId, linkedReads)
-  const { search, setSearch, setExcludeCallers, setDestination } = lifecycles
+  const { search, setSearch, setFilters } = lifecycles
   // An edited box no longer shows the linked request, so the address bar stops naming it.
   const editSearch = (value: string) => {
     setSearch(value)
@@ -177,12 +177,15 @@ function ExplorerList() {
       void navigate({ search: ({ requestId: _dropped, ...rest }) => rest, replace: true })
     }
   }
-  // The address bar holds the excluded callers, so the filter is read from it and written to it.
+  // The address bar holds the filters, so they are read from it and written to it.
   const excludedCallers: readonly string[] =
     excludeCallers === undefined ? [] : excludeCallers.split(',')
   useEffect(() => {
-    setExcludeCallers(excludeCallers === undefined ? [] : excludeCallers.split(','))
-  }, [excludeCallers, setExcludeCallers])
+    setFilters({
+      excludeCallers: excludeCallers === undefined ? [] : excludeCallers.split(','),
+      destination,
+    })
+  }, [excludeCallers, destination, setFilters])
   const setExcludedCallers = (next: readonly string[]) => {
     void navigate({
       search: ({ excludeCallers: _previous, ...rest }) =>
@@ -190,9 +193,6 @@ function ExplorerList() {
       replace: true,
     })
   }
-  useEffect(() => {
-    setDestination(destination)
-  }, [destination, setDestination])
   const selectDestination = (next: RequestDestination | undefined) => {
     void navigate({
       search: ({ destination: _previous, ...rest }) =>

@@ -188,6 +188,26 @@ test('excluding a caller asks the service and keeps the URL in step', async () =
   expect(new URLSearchParams(router.state.location.searchStr).has('excludeCallers')).toBe(false)
 })
 
+test('a link carries the excluded callers into every query', async () => {
+  const { service, lifecycles } = seededService()
+  const caller = EXPLORER_SEED_CASES.failedInspectionCaller
+  await renderExplorer(service, `${EXPLORER_URL}&excludeCallers=${caller}`)
+  await expect
+    .poll(shownRequestIds)
+    .toEqual(
+      truncated(
+        NEWEST_FIRST.filter(
+          (requestId) => requestId !== EXPLORER_SEED_CASES.failedInspectionRequestId,
+        ),
+      ),
+    )
+  const queries = preprodQueries(lifecycles)
+  expect(queries.length).toBeGreaterThan(0)
+  for (const query of queries) {
+    expect(query).toEqual({ search: '', excludeCallers: [caller] })
+  }
+})
+
 /** Opens the filter panel and picks `label` in its destination select. */
 async function selectDestination(
   screen: Awaited<ReturnType<typeof renderExplorer>>['screen'],
@@ -240,11 +260,11 @@ test('a link carries the destination filter, and counts it as an active filter',
   const { service, lifecycles } = seededService()
   const { screen } = await renderExplorer(service, `${EXPLORER_URL}&destination=tron`)
   await expect.poll(shownRequestIds).toEqual(truncated([EXPLORER_SEED_CASES.tronRequestId]))
-  expect(preprodQueries(lifecycles).at(-1)).toEqual({
-    search: '',
-    excludeCallers: [],
-    destination: 'tron',
-  })
+  const queries = preprodQueries(lifecycles)
+  expect(queries.length).toBeGreaterThan(0)
+  for (const query of queries) {
+    expect(query).toEqual({ search: '', excludeCallers: [], destination: 'tron' })
+  }
   await expect.element(screen.getByText('1active filters')).toBeInTheDocument()
   await screen.getByRole('button', { name: 'Filters' }).click()
   const select = screen.getByRole('combobox', { name: 'Destination' })
