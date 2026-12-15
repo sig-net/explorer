@@ -84,12 +84,13 @@ function signed(
   }
 }
 
-/** The root key that signed {@link SIGNED_REQUEST} and no EVM node or MPC output cache. */
+/** The root key that signed {@link SIGNED_REQUEST}, and no EVM or Tron node or MPC output cache. */
 const SIGNED_REQUEST_CONFIG: MidnightNetworkConfig = {
   mpcRootPublicKey: SIGNED_REQUEST_MPC_ROOT_KEY,
   ethereumMainnetRpcUrl: '',
   ethereumSepoliaRpcUrl: '',
   mpcOutputCacheUrl: '',
+  tronNodeUrl: '',
 }
 
 /**
@@ -102,7 +103,8 @@ function WithConfig({ config, children }: { config: MidnightNetworkConfig; child
     current.mpcRootPublicKey === config.mpcRootPublicKey &&
     current.ethereumMainnetRpcUrl === config.ethereumMainnetRpcUrl &&
     current.ethereumSepoliaRpcUrl === config.ethereumSepoliaRpcUrl &&
-    current.mpcOutputCacheUrl === config.mpcOutputCacheUrl
+    current.mpcOutputCacheUrl === config.mpcOutputCacheUrl &&
+    current.tronNodeUrl === config.tronNodeUrl
   useEffect(() => {
     if (!configured) {
       setConfig(config)

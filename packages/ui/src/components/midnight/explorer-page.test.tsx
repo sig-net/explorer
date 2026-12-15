@@ -295,6 +295,7 @@ test('offers only the editable fields for editing', async () => {
     'Ethereum Mainnet RPC URL',
     'Ethereum Sepolia RPC URL',
     'MPC Output Cache URL',
+    'Tron Node URL',
   ])
 })
 

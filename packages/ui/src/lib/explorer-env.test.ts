@@ -8,6 +8,7 @@ test('the runtime env keeps string values under known keys and nothing else', ()
       VITE_MIDNIGHT_DEFAULT_NETWORK: 'undeployed',
       VITE_MIDNIGHT_PREPROD_MPC_OUTPUT_CACHE_URL: 'https://cache.example/v1/',
       VITE_MIDNIGHT_PREPROD_MPC_ROOT_PUBLIC_KEY: 42,
+      VITE_MIDNIGHT_UNDEPLOYED_TRON_NODE_URL: 'http://127.0.0.1:8090',
       VITE_EXPLORER_API_URL: 'https://explorer.example/api',
       VITE_EXPLORER_VERSION: 'not-runtime',
       VITE_SOMETHING_ELSE: 'ignored',
@@ -16,6 +17,7 @@ test('the runtime env keeps string values under known keys and nothing else', ()
   ).toEqual({
     VITE_MIDNIGHT_DEFAULT_NETWORK: 'undeployed',
     VITE_MIDNIGHT_PREPROD_MPC_OUTPUT_CACHE_URL: 'https://cache.example/v1/',
+    VITE_MIDNIGHT_UNDEPLOYED_TRON_NODE_URL: 'http://127.0.0.1:8090',
     VITE_EXPLORER_API_URL: 'https://explorer.example/api',
   })
 })
