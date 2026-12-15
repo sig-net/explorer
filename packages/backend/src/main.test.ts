@@ -296,14 +296,14 @@ describe('main', () => {
     'reinspect-network leaves a cell null when the indexer holds no state for it and exits 0',
     async () => {
       await storeUndeployedNotificationToReinspect()
-      const indexerUrl = await indexerAnswering(
-        200,
-        JSON.stringify({ data: { transactions: [] } }),
-      )
+      const indexerUrl = await indexerAnswering(200, JSON.stringify({ data: { transactions: [] } }))
 
       const main = runMain(
         await freePort(),
-        { EXPLORER_DATABASE_URL: database.url, EXPLORER_MIDNIGHT_UNDEPLOYED_INDEXER_URL: indexerUrl },
+        {
+          EXPLORER_DATABASE_URL: database.url,
+          EXPLORER_MIDNIGHT_UNDEPLOYED_INDEXER_URL: indexerUrl,
+        },
         ['reinspect-network', 'undeployed'],
       )
 
@@ -324,7 +324,10 @@ describe('main', () => {
 
       const main = runMain(
         await freePort(),
-        { EXPLORER_DATABASE_URL: database.url, EXPLORER_MIDNIGHT_UNDEPLOYED_INDEXER_URL: indexerUrl },
+        {
+          EXPLORER_DATABASE_URL: database.url,
+          EXPLORER_MIDNIGHT_UNDEPLOYED_INDEXER_URL: indexerUrl,
+        },
         ['reinspect-network', 'undeployed'],
       )
 

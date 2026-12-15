@@ -114,7 +114,10 @@ function indexerSource(
   contractStatesOf: (hash: string) => readonly unknown[] | null,
 ): MidnightSource {
   vi.stubGlobal('fetch', (_input: unknown, init?: RequestInit) => {
-    const { variables } = contractStatesRequestSchema.parse(JSON.parse(String(init?.body)))
+    if (typeof init?.body !== 'string') {
+      throw new Error('the adaptor sent no JSON body')
+    }
+    const { variables } = contractStatesRequestSchema.parse(JSON.parse(init.body))
     const transactions = contractStatesOf(variables.hash)
     return Promise.resolve(
       transactions === null
