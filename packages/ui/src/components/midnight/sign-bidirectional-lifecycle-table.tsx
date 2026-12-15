@@ -36,6 +36,7 @@ import {
 import { Toggle } from '@/components/ui/toggle'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatDuration, formatLocalTimestamp } from '@/lib/format'
+import { REQUEST_DESTINATION_LABELS } from '@/lib/midnight/request-destination'
 import { signBidirectionalLifecycleDurationMs } from '@/lib/midnight/sign-bidirectional-lifecycle'
 
 /** Entries shown in one cell before the rest collapse into an ellipsis. */
@@ -250,6 +251,11 @@ function LifecycleRow({
         </TableCell>
         <TableCell>Bidirectional</TableCell>
         <TableCell>
+          {lifecycle.destination === null
+            ? null
+            : REQUEST_DESTINATION_LABELS[lifecycle.destination]}
+        </TableCell>
+        <TableCell>
           {signatureRespondedEvents.length === 0 ? (
             <PendingIcon tooltip="Waiting for the MPC to provide the signature" />
           ) : (
@@ -261,7 +267,7 @@ function LifecycleRow({
         </TableCell>
         <TableCell>
           {respondBidirectionalEvents.length === 0 ? (
-            <PendingIcon tooltip="Waiting for the MPC to attest the response. An attestation is only expected once the foreign transaction is finalised, which takes up to 15 minutes on an EVM chain." />
+            <PendingIcon tooltip="Waiting for the MPC to attest the response. An attestation is only expected once the foreign transaction is final on its destination chain, which can take minutes." />
           ) : (
             <Timestamps
               dates={respondBidirectionalEvents.map((event) => event.source.blockTimestamp)}
@@ -295,6 +301,7 @@ const COLUMNS = [
   'Request Id',
   'Caller',
   'Type',
+  'Destination',
   'Signature',
   'Response',
   'Duration',

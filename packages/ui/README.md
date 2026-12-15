@@ -248,9 +248,14 @@ no search: the list shows every request, and a line under the box asks for at le
 The status line beside it gives the matching and total counts of events and requests.
 
 The filter button at the end of the table's header row opens a panel under the header, shows as
-pressed while the panel is open, and carries a bright bubble with the number of excluded callers
-while there are any. Hovering it says how many filters are active, or "Show more filters" when none
-is. Its Exclude callers box takes a caller contract address, typed in full or picked from the
+pressed while the panel is open, and carries a bright bubble with the number of active filters (the
+chosen destination counts as one, each excluded caller as one) while there are any. Hovering it says
+how many filters are active, or "Show more filters" when none is. Its Destination select offers All,
+Ethereum and Tron, and the backend narrows the rows and the matching counts to the requests whose
+record targets the chosen chain. Ethereum covers mainnet and Sepolia alike, and a request whose
+record the backend could not read has no destination, so it shows under All alone. The select is
+`DestinationFilter` in `packages/ui/src/components/midnight/destination-filter.tsx`, built from the
+shadcn `Select`. Its Exclude callers box takes a caller contract address, typed in full or picked from the
 callers the backend lists as the typed fragment narrows them (a `0x` prefix and letter case are
 ignored), and Enter, the button beside the box or a pick excludes it. Each excluded caller is a chip
 whose cross lets it back in. The backend leaves the excluded callers' requests out of the rows and
@@ -266,6 +271,10 @@ exactly one viewport tall, which is what gives the table a height to fill. While
 read the table shows a loading splash ("Loading Sig Network events", `SpinnerSplash` in
 `packages/ui/src/components/spinner-splash.tsx`), then "No requests yet" or "No requests match the
 search" when there is nothing to show.
+
+The Destination cell of a row names the chain its request record targets, Ethereum or Tron, and
+stays empty when the backend could not read the record. The labels live in
+`packages/ui/src/lib/midnight/request-destination.ts`.
 
 Times are block times as `DD-MM-YY HH:MM:SS` in the browser's time zone, a cell lists at most three
 entries before an ellipsis, each signature time carries how long after the request it came, a clock
@@ -501,6 +510,11 @@ contract addresses whose requests the filter panel hides:
 parameter is the filter's value: the panel opens with those callers excluded, and excluding or
 restoring a caller rewrites it. Entries that are not contract addresses are dropped, duplicates are
 kept once, and `0x`, capitals and spaces are rewritten in canonical form.
+
+The page also takes an optional `destination` query parameter, `evm` or `tron`, which is the
+Destination select's value: `/midnight/explorer?networkId=preprod&destination=tron`. Choosing All
+removes it, and any other value is dropped from the URL and read as All. A linked `requestId` shows
+its request whatever the destination says.
 
 A row that is the only result of a search starts expanded, and it collapses again when the search
 widens. A row toggled by hand keeps that choice. Without a search nothing opens by itself.
