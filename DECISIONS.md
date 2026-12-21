@@ -143,8 +143,9 @@ This would change if the SDK's decoder stopped running in the browser.
 
 ## The indexer is the one source
 
-The backend reads Midnight from Nexus's indexer over GraphQL, through the SDK's
-`signetEventSourceFromIndexer`, with the API key in the server's environment. The indexer's
+The backend reads each Midnight network from the indexer its configuration names by URL, over
+GraphQL, through the SDK's `signetEventSourceFromIndexer`. A Nexus API key is configured apart
+from the URL, as the one secret, and the backend puts it in the URL's `api_key` query parameter. The indexer's
 event id is the primary key of `events` and the order of everything. A cycle reads up to
 `min(tip - tipMargin, cursor + maxRange)`, polls every 30 seconds by default, reads at most 2,000
 blocks a cycle, and keeps 6 blocks behind the indexer's tip. Each of these is a configuration value

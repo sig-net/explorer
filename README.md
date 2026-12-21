@@ -77,8 +77,8 @@ which the database URL below then carries:
 yarn db:up
 ```
 
-The backend reads preprod from Nexus, which needs an API key: create a key for Midnight Preprod at
-<https://nexus.gerowallet.io> and copy it. Write the backend's configuration to
+The backend reads preprod from an indexer. Nexus's needs an API key: create a key for Midnight
+Preprod at <https://nexus.gerowallet.io> and copy it. Write the backend's configuration to
 `packages/backend/.env.local`, which git ignores:
 
 ```dotenv
@@ -86,6 +86,7 @@ EXPLORER_DATABASE_URL=postgres://explorer:explorer@127.0.0.1:5432/explorer
 EXPLORER_HOST=127.0.0.1
 EXPLORER_CORS_ORIGINS=http://localhost:5173
 EXPLORER_MIDNIGHT_NETWORKS=preprod
+EXPLORER_MIDNIGHT_PREPROD_INDEXER_URL=https://nexus.gerowallet.io/api/midnight/midnight-preprod/indexer/graphql
 EXPLORER_MIDNIGHT_PREPROD_NEXUS_API_KEY=<your API key>
 ```
 

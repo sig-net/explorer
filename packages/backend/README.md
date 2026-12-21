@@ -42,21 +42,27 @@ reads none of them.
 
 | Variable                                                 | Default                                                                          | Value                                                                                 |
 | -------------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `EXPLORER_MIDNIGHT_<NETWORK>_INDEXER_URL`                | required, except on preview, preprod and mainnet (below)                         | The `http://` or `https://` URL of the indexer's GraphQL endpoint                     |
-| `EXPLORER_MIDNIGHT_<NETWORK>_NEXUS_API_KEY`              | preview, preprod and mainnet (below)                                             | A Nexus API key for that Midnight network, without whitespace                         |
+| `EXPLORER_MIDNIGHT_<NETWORK>_INDEXER_URL`                | required                                                                         | The `http://` or `https://` URL of the indexer's GraphQL endpoint                     |
+| `EXPLORER_MIDNIGHT_<NETWORK>_NEXUS_API_KEY`              | unset                                                                            | A Nexus API key for that Midnight network, without whitespace (below)                 |
 | `EXPLORER_MIDNIGHT_<NETWORK>_SIGNER_CONTRACT_ADDRESS`    | the address the SDK publishes for the network, if it has one                     | The Signet signer's contract address: 32 bytes of hex, with or without `0x`           |
 | `EXPLORER_MIDNIGHT_<NETWORK>_RESPONDER_CONTRACT_ADDRESS` | the address the SDK publishes for the network, if it has one                     | The Signet responder's contract address, in the same form                             |
 | `EXPLORER_MIDNIGHT_<NETWORK>_START_BLOCK`                | on preview, preprod and mainnet, the network's key version 2 start block (below) | The lowest block height to read events from, a whole number. Required on `undeployed` |
 
-Preview, preprod and mainnet each take exactly one of `EXPLORER_MIDNIGHT_<NETWORK>_INDEXER_URL` and
-`EXPLORER_MIDNIGHT_<NETWORK>_NEXUS_API_KEY`. The key names Nexus's indexer of that network,
-`https://nexus.gerowallet.io/api/midnight/midnight-<network>/indexer/graphql`, with the key in its
-`api_key` query parameter. To get one, create an API key for that Midnight network at
-<https://nexus.gerowallet.io>: a key reads the one network it was created for. Preview also has a
-public indexer that takes no key, `https://indexer.preview.midnight.network/api/v4/graphql`, which
-`EXPLORER_MIDNIGHT_PREVIEW_INDEXER_URL` can name. An API key is a secret: the backend cuts the
-query string and any user and password from every URL it logs or serves, so the UI shows the
-indexer's URL without it.
+`EXPLORER_MIDNIGHT_<NETWORK>_INDEXER_URL` is the URL the backend sends that network's queries to.
+When `EXPLORER_MIDNIGHT_<NETWORK>_NEXUS_API_KEY` is set as well, the backend sets it as the URL's
+`api_key` query parameter, which is where Nexus reads a key. The URL is then configuration and the
+key alone is the secret:
+
+```dotenv
+EXPLORER_MIDNIGHT_PREPROD_INDEXER_URL=https://nexus.gerowallet.io/api/midnight/midnight-preprod/indexer/graphql
+EXPLORER_MIDNIGHT_PREPROD_NEXUS_API_KEY=<your API key>
+```
+
+Nexus names its networks `midnight-preview`, `midnight-preprod` and `midnight-mainnet`, and a key
+reads the one network it was created for: create one for each at <https://nexus.gerowallet.io>.
+An indexer that takes no key, or takes it elsewhere in the URL, is named by its URL alone. The
+backend cuts the query string and any user and password from every URL it logs or serves, so the
+UI shows the indexer's URL without its key.
 
 A deployed network is read from its key version 2 start block unless
 `EXPLORER_MIDNIGHT_<NETWORK>_START_BLOCK` says otherwise: the first block whose requests the MPC
@@ -274,7 +280,7 @@ provides:
 
 - One replica. Readiness does not follow the database, so a second pod would gain nothing when the
   database is down, and every pod would run its own ingest loops.
-- The variables above, with each Nexus API key from a Secret. `EXPLORER_CORS_ORIGINS` names
+- The variables above, with each Nexus API key from a Secret and each indexer URL from a ConfigMap. `EXPLORER_CORS_ORIGINS` names
   the origin the UI is served from (`https://sig-net.github.io` for GitHub Pages). Leave
   `EXPLORER_HOST` at its default so the pod listens on every interface.
 - A liveness probe on `GET /healthz` and a readiness probe on `GET /readyz`, both on port 8080.

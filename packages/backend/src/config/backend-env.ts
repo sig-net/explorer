@@ -92,16 +92,6 @@ export const EXPLORER_DEFAULT_TIP_MARGIN_BLOCKS = 6
 
 export const EXPLORER_DEFAULT_MAX_RANGE_BLOCKS = 2_000
 
-/** Each network's Nexus indexer, which takes an API key as `?api_key=<key>`. */
-const NEXUS_INDEXER_URLS: Partial<Record<MidnightNetwork, string>> = {
-  [MidnightNetwork.Preview]:
-    'https://nexus.gerowallet.io/api/midnight/midnight-preview/indexer/graphql',
-  [MidnightNetwork.Preprod]:
-    'https://nexus.gerowallet.io/api/midnight/midnight-preprod/indexer/graphql',
-  [MidnightNetwork.Mainnet]:
-    'https://nexus.gerowallet.io/api/midnight/midnight-mainnet/indexer/graphql',
-}
-
 /**
  * The first block of a deployed network whose requests the MPC serves at key version 2, the one
  * key version the SDK derives keys at.
@@ -259,7 +249,7 @@ function readNetwork(
   timing: IngestTiming,
 ): BackendNetworkConfig | undefined {
   const prefix = `EXPLORER_MIDNIGHT_${network.toUpperCase()}`
-  const sourceUrl = readSourceUrl(reader, network, prefix)
+  const sourceUrl = readSourceUrl(reader, prefix)
   const signerContractAddress = readContractAddress(
     reader,
     `${prefix}_SIGNER_CONTRACT_ADDRESS`,
@@ -298,25 +288,19 @@ function readNetwork(
   }
 }
 
-function readSourceUrl(
-  reader: EnvReader,
-  network: MidnightNetwork,
-  prefix: string,
-): string | undefined {
-  const indexerUrlName = `${prefix}_INDEXER_URL`
-  const nexusIndexerUrl = NEXUS_INDEXER_URLS[network]
-  if (nexusIndexerUrl === undefined) {
-    return reader.required(indexerUrlName, indexerUrlSchema)
+/**
+ * The network's indexer URL, with the network's Nexus API key, when it has one, as the URL's
+ * `api_key` query parameter.
+ */
+function readSourceUrl(reader: EnvReader, prefix: string): string | undefined {
+  const indexerUrl = reader.required(`${prefix}_INDEXER_URL`, indexerUrlSchema)
+  const nexusApiKey = reader.optional(`${prefix}_NEXUS_API_KEY`, nexusApiKeySchema)
+  if (indexerUrl === undefined || nexusApiKey === undefined) {
+    return indexerUrl
   }
-  const apiKeyName = `${prefix}_NEXUS_API_KEY`
-  if (reader.isUnset(indexerUrlName) === reader.isUnset(apiKeyName)) {
-    reader.problems.push(`set exactly one of ${indexerUrlName} and ${apiKeyName}`)
-    return undefined
-  }
-  const apiKey = reader.optional(apiKeyName, nexusApiKeySchema)
-  return apiKey === undefined
-    ? reader.optional(indexerUrlName, indexerUrlSchema)
-    : `${nexusIndexerUrl}?api_key=${encodeURIComponent(apiKey)}`
+  const sourceUrl = new URL(indexerUrl)
+  sourceUrl.searchParams.set('api_key', nexusApiKey)
+  return sourceUrl.toString()
 }
 
 function readContractAddress(
