@@ -1,10 +1,12 @@
 import type { SignBidirectionalLifecycle } from '@sig-net/explorer-lib'
 import type {
+  AnySignBidirectionalEvent,
   decodeEvmType2SignBidirectionalEvent,
   MidnightNetwork,
   RequestIdHex,
-  SignBidirectionalEvent,
 } from '@sig-net/midnight'
+
+import type { RequestDestination } from './request-cell.ts'
 
 /**
  * What the explorer serves about the networks it reads. Every method that takes a network rejects
@@ -75,6 +77,8 @@ export interface LifecyclesQuery {
   readonly before?: number | undefined
   /** The page size, {@link LIFECYCLES_DEFAULT_LIMIT} when omitted. */
   readonly limit?: number | undefined
+  /** Keeps the lifecycles of this destination: a lifecycle with no destination matches none. */
+  readonly destination?: RequestDestination | undefined
 }
 
 export const LIFECYCLES_DEFAULT_LIMIT = 50
@@ -88,7 +92,7 @@ export interface LifecyclePage {
   readonly lifecycles: readonly InspectedSignBidirectionalLifecycle[]
   /** The `before` of the next page, or null when this page holds the oldest match. */
   readonly nextBefore: number | null
-  /** How many lifecycles match the search and the excluded callers, on every page together. */
+  /** How many lifecycles match the query, on every page together, `before` and `limit` aside. */
   readonly matchingRequests: number
   /** How many events those matching lifecycles group, on every page together. */
   readonly matchingEvents: number
@@ -106,6 +110,11 @@ export interface InspectedSignBidirectionalLifecycle extends Omit<
   'signBidirectionalEvents'
 > {
   readonly firstEventId: number
+  /**
+   * The destination of the first notification whose inspection holds a request record, or null
+   * when none does.
+   */
+  readonly destination: RequestDestination | null
   readonly signBidirectionalEvents: readonly InspectedSignBidirectionalEvent[]
 }
 
@@ -120,10 +129,10 @@ export type SignBidirectionalInspection =
       /** The transaction's top level calls, in transaction order, each the root of its call chain. */
       readonly callChains: readonly ContractCallNode[]
       /**
-       * The request record the caller's transcript writes under the notified request id, or null
-       * when the transaction holds no such write.
+       * The request record under the notified request id, from the caller's transcript or else
+       * from its state after the transaction, or null when neither holds one.
        */
-      readonly request: SignBidirectionalEvent | null
+      readonly request: AnySignBidirectionalEvent | null
       /** The cell `request` is decoded from, which is the form the record crosses the wire in. */
       readonly requestCell: RequestCell | null
     }

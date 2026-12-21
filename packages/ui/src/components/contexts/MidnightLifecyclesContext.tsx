@@ -1,4 +1,8 @@
-import type { InspectedSignBidirectionalLifecycle, LifecyclePage } from '@sig-net/explorer-api'
+import type {
+  InspectedSignBidirectionalLifecycle,
+  LifecyclePage,
+  RequestDestination,
+} from '@sig-net/explorer-api'
 import type { MidnightNetwork } from '@sig-net/midnight'
 import {
   type ReactNode,
@@ -17,8 +21,8 @@ export interface MidnightLifecyclesContextValue {
   /** The search as typed. The pages follow it once it has rested for 300 ms. */
   readonly search: string
   readonly setSearch: (search: string) => void
-  readonly excludeCallers: readonly string[]
-  readonly setExcludeCallers: (callers: readonly string[]) => void
+  /** Narrows the pages. Nothing is read before the first call. */
+  readonly setFilters: (filters: MidnightLifecyclesFilters) => void
   /** Every page loaded for the current query, newest first. */
   readonly lifecycles: readonly InspectedSignBidirectionalLifecycle[]
   /** The counts of the newest answer, or null before the query's first answer. */
@@ -36,6 +40,12 @@ export interface MidnightLifecyclesContextValue {
   readonly refresh: () => void
 }
 
+export interface MidnightLifecyclesFilters {
+  readonly excludeCallers: readonly string[]
+  /** Undefined for every destination. */
+  readonly destination: RequestDestination | undefined
+}
+
 export type MidnightLifecyclesStatus = 'loading' | 'loaded' | 'error'
 
 export type MidnightLifecycleCounts = Pick<
@@ -49,8 +59,8 @@ const SEARCH_DEBOUNCE_MS = 300
 
 /**
  * Pages the selected network's lifecycles from the explorer's backend for the current search and
- * excluded callers, and keeps them for the life of the application. Reads nothing while no backend
- * is configured.
+ * filters, and keeps them for the life of the application. Reads nothing while no backend is
+ * configured.
  */
 export function MidnightLifecyclesProvider({ children }: { children: ReactNode }) {
   const service = useExplorerApi()
@@ -61,22 +71,33 @@ export function MidnightLifecyclesProvider({ children }: { children: ReactNode }
     const timer = setTimeout(() => setSettledSearch(search), SEARCH_DEBOUNCE_MS)
     return () => clearTimeout(timer)
   }, [search])
-  const [excludeCallers, setExcludeCallersState] = useState<readonly string[]>([])
-  const setExcludeCallers = useCallback((next: readonly string[]) => {
-    setExcludeCallersState((current) => (current.join(',') === next.join(',') ? current : next))
+  const [filters, setFiltersState] = useState<MidnightLifecyclesFilters | null>(null)
+  const setFilters = useCallback((next: MidnightLifecyclesFilters) => {
+    setFiltersState((current) =>
+      current !== null &&
+      current.destination === next.destination &&
+      current.excludeCallers.join(',') === next.excludeCallers.join(',')
+        ? current
+        : next,
+    )
   }, [])
   const query = useMemo(
-    (): LifecyclesQueryKey => ({ network, search: settledSearch, excludeCallers }),
-    [network, settledSearch, excludeCallers],
+    (): LifecyclesQueryKey | null =>
+      filters === null ? null : { network, search: settledSearch, ...filters },
+    [network, settledSearch, filters],
   )
 
   const [refreshes, setRefreshes] = useState(0)
   const [load, setLoad] = useState<LifecyclesLoad | null>(null)
   useEffect(() => {
     let current = true
-    if (service !== null) {
+    if (service !== null && query !== null) {
       service
-        .lifecycles(query.network, { search: query.search, excludeCallers: query.excludeCallers })
+        .lifecycles(query.network, {
+          search: query.search,
+          excludeCallers: query.excludeCallers,
+          destination: query.destination,
+        })
         .then(
           (page) => {
             if (current) {
@@ -155,6 +176,7 @@ export function MidnightLifecyclesProvider({ children }: { children: ReactNode }
       .lifecycles(from.query.network, {
         search: from.query.search,
         excludeCallers: from.query.excludeCallers,
+        destination: from.query.destination,
         before,
       })
       .then(
@@ -182,8 +204,7 @@ export function MidnightLifecyclesProvider({ children }: { children: ReactNode }
   const value: MidnightLifecyclesContextValue = {
     search,
     setSearch,
-    excludeCallers,
-    setExcludeCallers,
+    setFilters,
     lifecycles: shown?.lifecycles ?? [],
     counts: shown?.counts ?? null,
     hasMore: shown !== null && shown.nextBefore !== null,
@@ -206,10 +227,9 @@ export function useMidnightLifecycles(): MidnightLifecyclesContextValue {
 }
 
 /** What the pages are read for. A new object is a new query, whose pages start again. */
-interface LifecyclesQueryKey {
+interface LifecyclesQueryKey extends MidnightLifecyclesFilters {
   readonly network: MidnightNetwork
   readonly search: string
-  readonly excludeCallers: readonly string[]
 }
 
 /** The pages read for one query, as of the read of the first page that answered last. */

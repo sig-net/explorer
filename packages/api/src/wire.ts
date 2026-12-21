@@ -6,16 +6,15 @@ import {
   type StoredSignetMiscEvent,
 } from '@sig-net/explorer-lib'
 import {
+  type AnySignBidirectionalEvent,
   bytesToHex,
-  decodeEvmType2SignBidirectionalEvent,
   hexToBytes,
   MidnightNetwork,
-  type SignBidirectionalEvent,
   SignetEventName,
-  TxParamType,
 } from '@sig-net/midnight'
 import { z } from 'zod'
 
+import { decodeRequestCell, REQUEST_DESTINATIONS, type RequestDestination } from './request-cell.ts'
 import {
   type ContractCallNode,
   EXPLORER_API_ERROR_CODES,
@@ -114,6 +113,7 @@ type LifecycleEventWire = z.infer<typeof lifecycleEventWireSchema>
 export const lifecycleWireSchema = z.object({
   requestId: hash32Schema,
   firstEventId: countSchema,
+  destination: z.enum(REQUEST_DESTINATIONS).nullable(),
   events: z.array(lifecycleEventWireSchema),
 })
 
@@ -138,6 +138,7 @@ export function lifecycleToWire(lifecycle: InspectedSignBidirectionalLifecycle):
   return {
     requestId: lifecycle.requestId,
     firstEventId: lifecycle.firstEventId,
+    destination: lifecycle.destination,
     events: events.sort((a, b) => a.id - b.id),
   }
 }
@@ -190,6 +191,7 @@ export function lifecycleFromWire(wire: LifecycleWire): InspectedSignBidirection
   return {
     ...lifecycle,
     firstEventId: wire.firstEventId,
+    destination: wire.destination,
     signBidirectionalEvents: lifecycle.signBidirectionalEvents.map((event) => {
       const inspection = inspections.get(event.source.id)
       if (inspection === undefined) {
@@ -204,8 +206,8 @@ export function lifecycleFromWire(wire: LifecycleWire): InspectedSignBidirection
 }
 
 /**
- * Decodes a wire inspection. A request cell that is not a decodable evmType2 request record makes
- * the inspection a failed one, with the decoder's reason.
+ * Decodes a wire inspection. A request cell that {@link decodeRequestCell} refuses makes the
+ * inspection a failed one, with the decoder's reason.
  */
 export function inspectionFromWire(
   wire: SignBidirectionalInspectionWire,
@@ -217,19 +219,13 @@ export function inspectionFromWire(
     return { callChains: wire.callChains, request: null, requestCell: null }
   }
   let requestCell: RequestCell
-  let request: SignBidirectionalEvent
+  let request: AnySignBidirectionalEvent
   try {
     requestCell = {
       value: wire.requestCell.value.map((atom) => hexToBytes(atom)),
       alignment: wire.requestCell.alignment,
     }
-    request = decodeEvmType2SignBidirectionalEvent(
-      requestCell,
-      'the request record in the transcript',
-    )
-    if (request.txParamType !== TxParamType.evmType2) {
-      throw new Error(`unsupported txParamType ${String(request.txParamType)}`)
-    }
+    request = decodeRequestCell(requestCell, 'the notified request record')
   } catch (error) {
     return { failed: error instanceof Error ? error.message : String(error) }
   }
@@ -440,6 +436,7 @@ const lifecyclesQuerySchema = z.object({
     .optional(),
   before: countSchema.optional(),
   limit: z.number().int().min(1).max(LIFECYCLES_MAX_LIMIT).optional(),
+  destination: z.enum(REQUEST_DESTINATIONS).optional(),
 })
 
 /** A {@link LifecyclesQuery} with its defaults applied and its values in canonical form. */
@@ -452,6 +449,8 @@ export interface ResolvedLifecyclesQuery {
   readonly excludeCallers: readonly string[]
   readonly before: number | null
   readonly limit: number
+  /** The destination every matching lifecycle has, or null when the query names none. */
+  readonly destination: RequestDestination | null
 }
 
 /** @throws {ExplorerApiError} `invalid_request` when `query` breaks a bound. */
@@ -460,13 +459,14 @@ export function resolveLifecyclesQuery(query: LifecyclesQuery = {}): ResolvedLif
   if (!parsed.success) {
     throw new ExplorerApiError('invalid_request', z.prettifyError(parsed.error))
   }
-  const { search, excludeCallers, before, limit } = parsed.data
+  const { search, excludeCallers, before, limit, destination } = parsed.data
   const fragment = (search ?? '').trim().toLowerCase().replace(/^0x/, '')
   return {
     fragment: fragment.length < LIFECYCLES_MIN_SEARCH_LENGTH ? '' : fragment,
     excludeCallers: excludeCallers ?? [],
     before: before ?? null,
     limit: limit ?? LIFECYCLES_DEFAULT_LIMIT,
+    destination: destination ?? null,
   }
 }
 
@@ -485,12 +485,18 @@ export function lifecyclesQueryToSearchParams(query: LifecyclesQuery): URLSearch
   if (query.limit !== undefined) {
     params.set('limit', String(query.limit))
   }
+  if (query.destination !== undefined) {
+    params.set('destination', query.destination)
+  }
   return params
 }
 
 /**
  * Reads a lifecycles query string. A `before` or `limit` that is not a run of digits becomes NaN,
  * which {@link resolveLifecyclesQuery} rejects.
+ *
+ * @throws {ExplorerApiError} `invalid_request` when `destination` is not one of
+ *   {@link REQUEST_DESTINATIONS}.
  */
 export function lifecyclesQueryFromSearchParams(params: URLSearchParams): LifecyclesQuery {
   const integer = (name: string): number | undefined => {
@@ -501,11 +507,23 @@ export function lifecyclesQueryFromSearchParams(params: URLSearchParams): Lifecy
     return /^\d+$/.test(value) ? Number(value) : Number.NaN
   }
   const excludeCallers = params.get('excludeCallers')
+  const destination = params.get('destination')
+  if (destination !== null && !isRequestDestination(destination)) {
+    throw new ExplorerApiError(
+      'invalid_request',
+      `destination is not one of ${REQUEST_DESTINATIONS.join(', ')}`,
+    )
+  }
   return {
     search: params.get('search') ?? undefined,
     excludeCallers:
       excludeCallers === null || excludeCallers === '' ? undefined : excludeCallers.split(','),
     before: integer('before'),
     limit: integer('limit'),
+    destination: destination ?? undefined,
   }
+}
+
+function isRequestDestination(value: string): value is RequestDestination {
+  return (REQUEST_DESTINATIONS as readonly string[]).includes(value)
 }

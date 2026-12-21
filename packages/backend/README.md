@@ -2,7 +2,8 @@
 
 The backend is one Node process. For every configured Midnight network it runs an ingest loop that
 reads the Signet signer's and responder's events from an indexer, inspects the transaction behind
-each request notification, and stores all of it in PostgreSQL. It serves what it stored to the UI
+each request notification (reading the caller's public state when that transaction does not hold
+the request record), and stores all of it in PostgreSQL. It serves what it stored to the UI
 as read-only JSON over HTTP.
 
 Node runs the TypeScript sources in `src` directly, in development, in the tests and in the image:
@@ -87,16 +88,23 @@ Every route answers JSON to `GET`. The routes under `/v1` are the contract the U
 | `/healthz`                                       | 200 `{"status":"live"}` whenever the process is up                                                                                                        |
 | `/readyz`                                        | 200 `{"status":"ready"}` from the moment every configured network's schema is migrated until a shutdown begins, 503 `{"status":"not ready"}` outside that |
 
-The lifecycles route takes four query parameters, each optional:
+The lifecycles route takes five query parameters, each optional:
 
 - `search`: a fragment of a request id or of a caller contract address, in any case and with an
   optional `0x`. A fragment shorter than 3 characters, once trimmed and cut of its `0x`, is no
   search and matches every lifecycle.
 - `excludeCallers`: a comma separated list of caller contract addresses whose lifecycles are left
   out. A lifecycle that names no caller is always kept.
+- `destination`: `evm` or `tron`, and any other value answers 400 `invalid_request`. It keeps the
+  lifecycles of that destination and narrows the page and the matching counts, never the totals. A
+  lifecycle with no destination matches neither value.
 - `limit`: the page size, 50 by default, at most 200.
 - `before`: the `nextBefore` of the previous page, to read the page after it. `nextBefore` is null
   on the page that holds the oldest match.
+
+Each lifecycle carries `destination`, the chain its request targets (`evm` or `tron`), read from
+the tag of the request record held by the first notification whose stored inspection holds one, or
+null when none does or the tag is neither.
 
 A failure answers `{"error":{"code":"...","message":"..."}}`: 404 `unknown_network` for a network
 the backend does not serve, 404 `not_found` for any other path, 400 `invalid_request` for a query
@@ -117,8 +125,8 @@ cycle of a network's loop:
    `EXPLORER_TIP_MARGIN_BLOCKS` to the indexer's tip.
 3. Fetches the raw transaction behind each request notification and reads in it the call chains and
    the request record.
-4. In one database transaction, stores the events and transactions and moves the processed block to
-   the end of the range.
+4. In one database transaction, stores the events and transactions, writes the row of each request
+   they name, its destination included, and moves the processed block to the end of the range.
 
 The processed block moves only in the transaction that stores its data, and only when it still holds
 the value the cycle started from. A cycle that fails at any point stores nothing, so the next one
@@ -180,6 +188,28 @@ It drops the network's schema with everything in it, migrates it again and print
 again from its start block at its next cycle, with no restart. A network the configuration does not
 name exits 1 and drops nothing.
 
+### Inspecting stored transactions again
+
+A backend that learns to read more of a transaction (a new kind of request, a fixed decoder)
+repairs what it stored before with its reinspect command, run like the wipe:
+
+```bash
+node packages/backend/src/main.ts reinspect-network preprod
+```
+
+It inspects again, oldest first, each stored transaction of the network that holds raw bytes,
+reads the caller's state from the indexer for a notification whose transaction holds no request
+cell, and rewrites the transaction's inspection and the destination and counts of its requests. A
+request cell already stored is kept when the new inspection finds none. A request whose stored
+destination disagrees with its stored cells gets the destination they name. A caller's state the
+indexer no longer serves (it holds no such transaction, or a null state) leaves that cell null and
+the run goes on. It prints
+`reinspected the schema midnight_preprod: <n> transactions inspected, <n> changed, <n> notifications
+left with a null cell` and exits 0. It is safe beside a running backend, and a second run changes
+nothing. When the indexer fails to answer it exits 1, the transactions already rewritten stay so,
+and the command is run again. A network the configuration does not name exits 1 and changes
+nothing.
+
 ## Logs
 
 The backend logs one JSON object a line on stdout, with `time`, `level` (`info` or `error`),
@@ -212,7 +242,8 @@ block stays before its range.
 ## Running it locally
 
 The repository's [README](../../README.md) runs the backend with a local PostgreSQL against
-preprod. In short, from the repository root:
+preprod, and against a local `undeployed` stack of the Midnight examples. In short, from the
+repository root:
 
 ```bash
 yarn db:up
@@ -268,6 +299,10 @@ node packages/backend/src/main.ts migrate
 It reads the same configuration as the server, prints `migrated the schemas midnight_preprod` with
 every schema it migrated, and exits 0. A migration that fails exits 1 with the reason. Running it
 again changes nothing.
+
+The migration `0002_request_destination.sql` adds the destination of each request to the stored
+rows, computed from the inspections already stored, so the destination filter answers for every
+stored request from the first start that applies it.
 
 ## Deploying to Kubernetes
 

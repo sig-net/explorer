@@ -21,6 +21,11 @@ export interface MidnightNetworkConfig {
    * before a transaction is traced. Empty for a network with none.
    */
   mpcOutputCacheUrl: string
+  /**
+   * java-tron HTTP API asked about the Tron transactions of this network's requests, which name no
+   * Tron network of their own. Empty for none.
+   */
+  tronNodeUrl: string
 }
 
 /** Keyless public endpoints that accept cross-origin calls from a browser. */
@@ -100,23 +105,28 @@ const EVM_RPC_DEFAULTS = parseMidnightEvmRpcEnv(EXPLORER_ENV)
 
 export type MidnightUndeployedEnv = Pick<
   ImportMetaEnv,
-  'VITE_MIDNIGHT_UNDEPLOYED_MPC_ROOT_PUBLIC_KEY'
+  'VITE_MIDNIGHT_UNDEPLOYED_MPC_ROOT_PUBLIC_KEY' | 'VITE_MIDNIGHT_UNDEPLOYED_MPC_OUTPUT_CACHE_URL'
 >
 
 /**
- * Reads the undeployed network's MPC root public key, which every local stack generates afresh.
- * An unset or empty variable yields an empty string.
+ * Reads the undeployed network's MPC root public key, which every local stack generates afresh,
+ * and its MPC output cache URL. An unset or empty variable yields an empty string.
  *
- * @throws {Error} When a set variable is not a valid key.
+ * @throws {Error} When a set variable is not a valid key or http URL.
  */
 export function parseMidnightUndeployedEnv(
   env: MidnightUndeployedEnv,
-): Pick<MidnightNetworkConfig, 'mpcRootPublicKey'> {
+): Pick<MidnightNetworkConfig, 'mpcRootPublicKey' | 'mpcOutputCacheUrl'> {
   return {
     mpcRootPublicKey: readOptionalEnv(
       env,
       'VITE_MIDNIGHT_UNDEPLOYED_MPC_ROOT_PUBLIC_KEY',
       normaliseSecp256k1PublicKey,
+    ),
+    mpcOutputCacheUrl: readOptionalEnv(
+      env,
+      'VITE_MIDNIGHT_UNDEPLOYED_MPC_OUTPUT_CACHE_URL',
+      normaliseHttpUrl,
     ),
   }
 }
@@ -165,23 +175,61 @@ export function parseMidnightMpcEnv(
   }
 }
 
+const TRON_NODE_ENV = {
+  [MidnightNetwork.Undeployed]: { name: 'VITE_MIDNIGHT_UNDEPLOYED_TRON_NODE_URL', fallback: '' },
+  [MidnightNetwork.Preview]: {
+    name: 'VITE_MIDNIGHT_PREVIEW_TRON_NODE_URL',
+    fallback: 'https://nile.trongrid.io',
+  },
+  [MidnightNetwork.Preprod]: {
+    name: 'VITE_MIDNIGHT_PREPROD_TRON_NODE_URL',
+    fallback: 'https://nile.trongrid.io',
+  },
+  [MidnightNetwork.Mainnet]: {
+    name: 'VITE_MIDNIGHT_MAINNET_TRON_NODE_URL',
+    fallback: 'https://api.trongrid.io',
+  },
+} as const satisfies Record<MidnightNetwork, { name: keyof ImportMetaEnv; fallback: string }>
+
+export type MidnightTronNodeEnv = Pick<
+  ImportMetaEnv,
+  (typeof TRON_NODE_ENV)[MidnightNetwork]['name']
+>
+
+/**
+ * Reads a network's Tron node URL. An unset or empty variable yields TronGrid on mainnet, Nile on
+ * Preview and Preprod, and an empty string on undeployed.
+ *
+ * @throws {Error} When a set variable is not an http or https URL.
+ */
+export function parseMidnightTronNodeEnv(
+  env: MidnightTronNodeEnv,
+  network: MidnightNetwork,
+): Pick<MidnightNetworkConfig, 'tronNodeUrl'> {
+  const { name, fallback } = TRON_NODE_ENV[network]
+  return { tronNodeUrl: readOptionalEnv(env, name, normaliseHttpUrl) || fallback }
+}
+
 export const MIDNIGHT_NETWORK_DEFAULTS: Record<MidnightNetwork, MidnightNetworkConfig> = {
   [MidnightNetwork.Undeployed]: {
     ...parseMidnightUndeployedEnv(EXPLORER_ENV),
     ...EVM_RPC_DEFAULTS,
-    mpcOutputCacheUrl: '',
+    ...parseMidnightTronNodeEnv(EXPLORER_ENV, MidnightNetwork.Undeployed),
   },
   [MidnightNetwork.Preview]: {
     ...parseMidnightMpcEnv(EXPLORER_ENV, MidnightNetwork.Preview),
     ...EVM_RPC_DEFAULTS,
+    ...parseMidnightTronNodeEnv(EXPLORER_ENV, MidnightNetwork.Preview),
   },
   [MidnightNetwork.Preprod]: {
     ...parseMidnightMpcEnv(EXPLORER_ENV, MidnightNetwork.Preprod),
     ...EVM_RPC_DEFAULTS,
+    ...parseMidnightTronNodeEnv(EXPLORER_ENV, MidnightNetwork.Preprod),
   },
   [MidnightNetwork.Mainnet]: {
     ...parseMidnightMpcEnv(EXPLORER_ENV, MidnightNetwork.Mainnet),
     ...EVM_RPC_DEFAULTS,
+    ...parseMidnightTronNodeEnv(EXPLORER_ENV, MidnightNetwork.Mainnet),
   },
 }
 

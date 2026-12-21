@@ -24,6 +24,7 @@ const EXPLORER_URL = '/midnight/explorer?networkId=preprod'
 
 /** The seed's preprod request ids, newest first. */
 const NEWEST_FIRST = [
+  EXPLORER_SEED_CASES.tronRequestId,
   EXPLORER_SEED_CASES.notInspectedRequestId,
   EXPLORER_SEED_CASES.attestationWithoutRequestId,
   EXPLORER_SEED_CASES.failedInspectionRequestId,
@@ -97,6 +98,8 @@ test('load more appends the next page once', async () => {
   await screen.getByRole('button', { name: 'Load more' }).click()
   await expect.poll(shownRequestIds).toEqual(truncated(NEWEST_FIRST.slice(0, 4)))
   expect(preprodQueries(lifecycles).filter((query) => query.before !== undefined)).toHaveLength(1)
+  await screen.getByRole('button', { name: 'Load more' }).click()
+  await expect.poll(shownRequestIds).toEqual(truncated(NEWEST_FIRST.slice(0, 6)))
   await screen.getByRole('button', { name: 'Load more' }).click()
   await expect.poll(shownRequestIds).toEqual(truncated(NEWEST_FIRST))
   expect(screen.getByRole('button', { name: 'Load more' }).elements()).toHaveLength(0)
@@ -183,6 +186,108 @@ test('excluding a caller asks the service and keeps the URL in step', async () =
   await screen.getByRole('button', { name: `Stop excluding ${caller}` }).click()
   await expect.poll(shownRequestIds).toEqual(truncated(NEWEST_FIRST))
   expect(new URLSearchParams(router.state.location.searchStr).has('excludeCallers')).toBe(false)
+})
+
+test('a link carries the excluded callers into every query', async () => {
+  const { service, lifecycles } = seededService()
+  const caller = EXPLORER_SEED_CASES.failedInspectionCaller
+  await renderExplorer(service, `${EXPLORER_URL}&excludeCallers=${caller}`)
+  await expect
+    .poll(shownRequestIds)
+    .toEqual(
+      truncated(
+        NEWEST_FIRST.filter(
+          (requestId) => requestId !== EXPLORER_SEED_CASES.failedInspectionRequestId,
+        ),
+      ),
+    )
+  const queries = preprodQueries(lifecycles)
+  expect(queries.length).toBeGreaterThan(0)
+  for (const query of queries) {
+    expect(query).toEqual({ search: '', excludeCallers: [caller] })
+  }
+})
+
+/** Opens the filter panel and picks `label` in its destination select. */
+async function selectDestination(
+  screen: Awaited<ReturnType<typeof renderExplorer>>['screen'],
+  label: string,
+) {
+  if (screen.getByRole('combobox', { name: 'Destination' }).elements().length === 0) {
+    await screen.getByRole('button', { name: 'Filters' }).click()
+  }
+  await screen.getByRole('combobox', { name: 'Destination' }).click()
+  await screen.getByRole('option', { name: label, exact: true }).click()
+}
+
+/** The `destination` the address bar holds, or null when it holds none. */
+function destinationParam(router: Awaited<ReturnType<typeof renderExplorer>>['router']) {
+  return new URLSearchParams(router.state.location.searchStr).get('destination')
+}
+
+test('each destination asks the service, narrows the rows and the counts, and keeps the URL in step', async () => {
+  const { service, lifecycles } = seededService()
+  const { screen, router } = await renderExplorer(service)
+  await expect.poll(shownRequestIds).toEqual(truncated(NEWEST_FIRST))
+  const reference = createInMemoryExplorerService(explorerSeed)
+  for (const [label, destination, requestIds] of [
+    ['Tron', 'tron', [EXPLORER_SEED_CASES.tronRequestId]],
+    ['Ethereum', 'evm', [EXPLORER_SEED_CASES.completeRequestId]],
+    ['All', undefined, NEWEST_FIRST],
+  ] as const) {
+    await selectDestination(screen, label)
+    await expect.poll(shownRequestIds).toEqual(truncated(requestIds))
+    expect(preprodQueries(lifecycles).at(-1)).toEqual({
+      search: '',
+      excludeCallers: [],
+      destination,
+    })
+    expect(destinationParam(router)).toBe(destination ?? null)
+    const page = await reference.lifecycles(MidnightNetwork.Preprod, { destination })
+    await expect
+      .element(
+        screen.getByText(
+          `${String(page.matchingEvents)}/${String(page.totalEvents)} events, ` +
+            `${String(page.matchingRequests)}/${String(page.totalRequests)} requests`,
+          { exact: true },
+        ),
+      )
+      .toBeVisible()
+  }
+})
+
+test('a link carries the destination filter, and counts it as an active filter', async () => {
+  const { service, lifecycles } = seededService()
+  const { screen } = await renderExplorer(service, `${EXPLORER_URL}&destination=tron`)
+  await expect.poll(shownRequestIds).toEqual(truncated([EXPLORER_SEED_CASES.tronRequestId]))
+  const queries = preprodQueries(lifecycles)
+  expect(queries.length).toBeGreaterThan(0)
+  for (const query of queries) {
+    expect(query).toEqual({ search: '', excludeCallers: [], destination: 'tron' })
+  }
+  await expect.element(screen.getByText('1active filters')).toBeInTheDocument()
+  await screen.getByRole('button', { name: 'Filters' }).click()
+  const select = screen.getByRole('combobox', { name: 'Destination' })
+  await expect
+    .poll(() => select.element().querySelector('[data-slot="select-value"]')?.textContent)
+    .toBe('Tron')
+})
+
+test('a destination in the URL that names none is read as All and dropped from the URL', async () => {
+  const { service, lifecycles } = seededService()
+  const { router } = await renderExplorer(service, `${EXPLORER_URL}&destination=solana`)
+  await expect.poll(shownRequestIds).toEqual(truncated(NEWEST_FIRST))
+  expect(preprodQueries(lifecycles).every((query) => query.destination === undefined)).toBe(true)
+  expect(destinationParam(router)).toBeNull()
+})
+
+test('a linked request id shows that request whatever the destination filter says', async () => {
+  const requestId = EXPLORER_SEED_CASES.completeRequestId
+  await renderExplorer(
+    seededService().service,
+    `${EXPLORER_URL}&destination=tron&requestId=${requestId}`,
+  )
+  await expect.poll(shownRequestIds).toEqual(truncated([requestId]))
 })
 
 test('a linked request id shows that request alone', async () => {
@@ -292,6 +397,7 @@ test('offers only the editable fields for editing', async () => {
     'Ethereum Mainnet RPC URL',
     'Ethereum Sepolia RPC URL',
     'MPC Output Cache URL',
+    'Tron Node URL',
   ])
 })
 

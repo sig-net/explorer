@@ -1,6 +1,7 @@
 import {
   ExplorerApiError,
   LIFECYCLES_MIN_SEARCH_LENGTH,
+  type RequestDestination,
   resolveLifecyclesQuery,
 } from '@sig-net/explorer-api'
 import { parseRequestIdHex, type RequestIdHex } from '@sig-net/midnight'
@@ -14,6 +15,7 @@ import {
   type MidnightLifecyclesContextValue,
   useMidnightLifecycles,
 } from '@/components/contexts/MidnightLifecyclesContext'
+import { DestinationFilter } from '@/components/midnight/destination-filter'
 import { ExcludedCallersFilter } from '@/components/midnight/excluded-callers-filter'
 import { NetworkSyncAlert, NetworkSyncStatus } from '@/components/midnight/network-sync-status'
 import { SignBidirectionalLifecycleTable } from '@/components/midnight/sign-bidirectional-lifecycle-table'
@@ -21,6 +23,7 @@ import { useLinkedLifecycle } from '@/components/midnight/use-linked-lifecycle'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { parseRequestDestinationParam } from '@/lib/midnight/request-destination'
 import { parseContractAddressesHex } from '@sig-net/explorer-lib'
 
 interface ExplorerSearch {
@@ -31,6 +34,8 @@ interface ExplorerSearch {
    * panel reads them from here and writes every change back, so a link carries the filter.
    */
   excludeCallers?: string | undefined
+  /** The destination the list is narrowed to, absent for every destination. */
+  destination?: RequestDestination | undefined
 }
 
 /** An `excludeCallers` query value as the canonical list, or undefined when it names no address. */
@@ -60,6 +65,7 @@ export const Route = createFileRoute('/midnight/explorer')({
   validateSearch: (search: Record<string, unknown>): ExplorerSearch => ({
     requestId: parseRequestIdParam(search.requestId),
     excludeCallers: parseExcludeCallersParam(search.excludeCallers),
+    destination: parseRequestDestinationParam(search.destination),
   }),
   // Rewrites the URL when a raw value is not the validated one (invalid, or spelled with `0x`,
   // capitals or spaces), so the address bar and the state agree.
@@ -159,11 +165,11 @@ function ExplorerList() {
   const service = useExplorerApi()
   const lifecycles = useMidnightLifecycles()
   const { network, servedNetworks, servedNetwork, refreshServedNetworks } = useMidnight()
-  const { requestId, excludeCallers } = Route.useSearch()
+  const { requestId, excludeCallers, destination } = Route.useSearch()
   const navigate = Route.useNavigate()
   const [linkedReads, setLinkedReads] = useState(0)
   const linked = useLinkedLifecycle(service, network, requestId, linkedReads)
-  const { search, setSearch, setExcludeCallers } = lifecycles
+  const { search, setSearch, setFilters } = lifecycles
   // An edited box no longer shows the linked request, so the address bar stops naming it.
   const editSearch = (value: string) => {
     setSearch(value)
@@ -171,12 +177,15 @@ function ExplorerList() {
       void navigate({ search: ({ requestId: _dropped, ...rest }) => rest, replace: true })
     }
   }
-  // The address bar holds the excluded callers, so the filter is read from it and written to it.
+  // The address bar holds the filters, so they are read from it and written to it.
   const excludedCallers: readonly string[] =
     excludeCallers === undefined ? [] : excludeCallers.split(',')
   useEffect(() => {
-    setExcludeCallers(excludeCallers === undefined ? [] : excludeCallers.split(','))
-  }, [excludeCallers, setExcludeCallers])
+    setFilters({
+      excludeCallers: excludeCallers === undefined ? [] : excludeCallers.split(','),
+      destination,
+    })
+  }, [excludeCallers, destination, setFilters])
   const setExcludedCallers = (next: readonly string[]) => {
     void navigate({
       search: ({ excludeCallers: _previous, ...rest }) =>
@@ -184,6 +193,14 @@ function ExplorerList() {
       replace: true,
     })
   }
+  const selectDestination = (next: RequestDestination | undefined) => {
+    void navigate({
+      search: ({ destination: _previous, ...rest }) =>
+        next === undefined ? rest : { ...rest, destination: next },
+      replace: true,
+    })
+  }
+  const activeFilterCount = excludedCallers.length + (destination === undefined ? 0 : 1)
   const excludeCaller = (caller: string) => {
     if (!excludedCallers.includes(caller)) {
       setExcludedCallers([...excludedCallers, caller])
@@ -199,12 +216,15 @@ function ExplorerList() {
   }
   const boxValue = requestId ?? search
   const filterPanel = (
-    <ExcludedCallersFilter
-      callers={lifecycles.callers}
-      excluded={excludedCallers}
-      onExclude={excludeCaller}
-      onRestore={restoreCaller}
-    />
+    <div className="flex flex-wrap items-start gap-x-6 gap-y-2">
+      <DestinationFilter destination={destination} onChange={selectDestination} />
+      <ExcludedCallersFilter
+        callers={lifecycles.callers}
+        excluded={excludedCallers}
+        onExclude={excludeCaller}
+        onRestore={restoreCaller}
+      />
+    </div>
   )
   const error =
     linked?.status === 'error'
@@ -275,13 +295,13 @@ function ExplorerList() {
           emptyText={
             lifecycles.counts?.totalRequests === 0
               ? 'No requests yet'
-              : excludedCallers.length === 0
+              : activeFilterCount === 0
                 ? 'No requests match the search'
                 : 'No requests match the search and filters'
           }
           loading={lifecycles.status === 'loading'}
           filterPanel={filterPanel}
-          activeFilterCount={excludedCallers.length}
+          activeFilterCount={activeFilterCount}
           onExcludeCaller={excludeCaller}
           onLoadMore={lifecycles.hasMore ? lifecycles.loadMore : null}
           // Only a search singles a request out: while the page loads, the first request to arrive
@@ -294,7 +314,7 @@ function ExplorerList() {
           emptyText="Request not found"
           loading={linked.status === 'loading'}
           filterPanel={filterPanel}
-          activeFilterCount={excludedCallers.length}
+          activeFilterCount={activeFilterCount}
           onExcludeCaller={excludeCaller}
           onLoadMore={null}
           expandSoleRow

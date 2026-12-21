@@ -1,12 +1,25 @@
-import { type EvmTraceOutput, evmTraceOutputFromCallFrame, type JsonValue } from '@sig-net/midnight'
+import { evmTraceOutputFromCallFrame, type JsonValue } from '@sig-net/midnight'
 
 import { evmRpcCall } from '@/lib/midnight/evm-json-rpc'
+import type { TransactionOutput } from '@/lib/midnight/transaction-output'
 
-/** What a mined transaction's top call frame yields, read by the MPC's rules. */
-export type EvmTransactionOutput =
-  | { readonly status: 'read'; readonly trace: EvmTraceOutput }
-  /** A frame the MPC reads no return data from: the call errored, or the frame is malformed. */
-  | { readonly status: 'unreadable'; readonly reason: string }
+/**
+ * {@link fetchEvmTransactionOutput}, once per node and transaction: a mined transaction's trace
+ * never changes, so every later call shares the first result. A failed read is forgotten, so the
+ * next call retries.
+ */
+export function loadEvmTransactionOutput(rpcUrl: string, hash: string): Promise<TransactionOutput> {
+  const key = JSON.stringify([rpcUrl, hash])
+  let output = outputs.get(key)
+  if (output === undefined) {
+    output = fetchEvmTransactionOutput(rpcUrl, hash)
+    output.catch(() => outputs.delete(key))
+    outputs.set(key, output)
+  }
+  return output
+}
+
+const outputs = new Map<string, Promise<TransactionOutput>>()
 
 function isJsonValue(value: unknown): value is JsonValue {
   if (
@@ -30,10 +43,7 @@ function isJsonValue(value: unknown): value is JsonValue {
  * @throws {Error} When the node cannot be reached, refuses the method, does not know the
  *   transaction or returns no trace.
  */
-async function fetchEvmTransactionOutput(
-  rpcUrl: string,
-  hash: string,
-): Promise<EvmTransactionOutput> {
+async function fetchEvmTransactionOutput(rpcUrl: string, hash: string): Promise<TransactionOutput> {
   const frame = await evmRpcCall(rpcUrl, 'debug_traceTransaction', [
     hash,
     { tracer: 'callTracer', tracerConfig: { onlyTopCall: true } },
@@ -46,25 +56,4 @@ async function fetchEvmTransactionOutput(
   } catch (error) {
     return { status: 'unreadable', reason: error instanceof Error ? error.message : String(error) }
   }
-}
-
-const outputs = new Map<string, Promise<EvmTransactionOutput>>()
-
-/**
- * {@link fetchEvmTransactionOutput}, once per node and transaction: a mined transaction's trace
- * never changes, so every later call shares the first result. A failed read is forgotten, so the
- * next call retries.
- */
-export function loadEvmTransactionOutput(
-  rpcUrl: string,
-  hash: string,
-): Promise<EvmTransactionOutput> {
-  const key = JSON.stringify([rpcUrl, hash])
-  let output = outputs.get(key)
-  if (output === undefined) {
-    output = fetchEvmTransactionOutput(rpcUrl, hash)
-    output.catch(() => outputs.delete(key))
-    outputs.set(key, output)
-  }
-  return output
 }

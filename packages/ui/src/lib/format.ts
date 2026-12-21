@@ -20,6 +20,15 @@ export function truncateMiddle(value: string, edge = 4): string {
   return value.length <= edge * 2 + 3 ? value : `${value.slice(0, edge)}...${value.slice(-edge)}`
 }
 
+/** The host of a URL, or the text itself when it is not a URL. */
+export function formatUrlHost(url: string): string {
+  try {
+    return new URL(url).host
+  } catch {
+    return url
+  }
+}
+
 /** Largest first, so the first unit reaching a whole count is the one to render. */
 const DURATION_UNITS = ['days', 'hours', 'minutes', 'seconds'] as const
 

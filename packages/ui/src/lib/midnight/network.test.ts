@@ -9,6 +9,7 @@ import {
   parseMidnightEvmRpcEnv,
   parseMidnightNetwork,
   parseMidnightMpcEnv,
+  parseMidnightTronNodeEnv,
   parseMidnightUndeployedEnv,
   parseMpcRootPublicKey,
 } from './network'
@@ -64,21 +65,65 @@ test('an EVM RPC env value that is not an http or https URL names its variable',
   ).toThrow('Invalid VITE_MIDNIGHT_ETHEREUM_MAINNET_RPC_URL')
 })
 
+test.each([
+  [MidnightNetwork.Mainnet, 'https://api.trongrid.io'],
+  [MidnightNetwork.Preview, 'https://nile.trongrid.io'],
+  [MidnightNetwork.Preprod, 'https://nile.trongrid.io'],
+  [MidnightNetwork.Undeployed, ''],
+] as const)('the Tron node of %s is %j while its variable is unset', (network, tronNodeUrl) => {
+  expect(parseMidnightTronNodeEnv({}, network)).toEqual({ tronNodeUrl })
+})
+
+test.each([
+  [MidnightNetwork.Mainnet, 'VITE_MIDNIGHT_MAINNET_TRON_NODE_URL'],
+  [MidnightNetwork.Preview, 'VITE_MIDNIGHT_PREVIEW_TRON_NODE_URL'],
+  [MidnightNetwork.Preprod, 'VITE_MIDNIGHT_PREPROD_TRON_NODE_URL'],
+  [MidnightNetwork.Undeployed, 'VITE_MIDNIGHT_UNDEPLOYED_TRON_NODE_URL'],
+] as const)('the Tron node of %s is read from %s', (network, name) => {
+  expect(parseMidnightTronNodeEnv({ [name]: ' http://127.0.0.1:8090 ' }, network)).toEqual({
+    tronNodeUrl: 'http://127.0.0.1:8090',
+  })
+  expect(() => parseMidnightTronNodeEnv({ [name]: '127.0.0.1:8090' }, network)).toThrow(
+    `Invalid ${name}`,
+  )
+})
+
+test("a network's Tron node variable leaves the other networks' nodes standing", () => {
+  expect(
+    parseMidnightTronNodeEnv(
+      { VITE_MIDNIGHT_PREPROD_TRON_NODE_URL: 'https://tron.example' },
+      MidnightNetwork.Preview,
+    ),
+  ).toEqual({ tronNodeUrl: 'https://nile.trongrid.io' })
+})
+
 const LOCAL_MPC_ROOT_PUBLIC_KEY =
   '0x04715f51662249e34979be813de068bf6d73d6abcb8b2ed34f3d4c5311cc5a1365079b3b3e16681054e1be38bff104a231bf25c8d0594d5367cbaf3d204ce1e07a'
-test('the undeployed env reads its MPC root public key, empty while unset', () => {
+test('the undeployed env reads its MPC root public key and output cache URL, empty while unset', () => {
   expect(
     parseMidnightUndeployedEnv({
       VITE_MIDNIGHT_UNDEPLOYED_MPC_ROOT_PUBLIC_KEY: ` ${LOCAL_MPC_ROOT_PUBLIC_KEY} `,
+      VITE_MIDNIGHT_UNDEPLOYED_MPC_OUTPUT_CACHE_URL: ' http://127.0.0.1:3000/cache/v1/fakenet ',
     }),
-  ).toEqual({ mpcRootPublicKey: LOCAL_MPC_ROOT_PUBLIC_KEY })
-  expect(parseMidnightUndeployedEnv({})).toEqual({ mpcRootPublicKey: '' })
-  expect(parseMidnightUndeployedEnv({ VITE_MIDNIGHT_UNDEPLOYED_MPC_ROOT_PUBLIC_KEY: ' ' })).toEqual(
-    { mpcRootPublicKey: '' },
-  )
+  ).toEqual({
+    mpcRootPublicKey: LOCAL_MPC_ROOT_PUBLIC_KEY,
+    mpcOutputCacheUrl: 'http://127.0.0.1:3000/cache/v1/fakenet',
+  })
+  expect(parseMidnightUndeployedEnv({})).toEqual({ mpcRootPublicKey: '', mpcOutputCacheUrl: '' })
+  expect(
+    parseMidnightUndeployedEnv({
+      VITE_MIDNIGHT_UNDEPLOYED_MPC_ROOT_PUBLIC_KEY: ' ',
+      VITE_MIDNIGHT_UNDEPLOYED_MPC_OUTPUT_CACHE_URL: ' ',
+    }),
+  ).toEqual({ mpcRootPublicKey: '', mpcOutputCacheUrl: '' })
   expect(() =>
     parseMidnightUndeployedEnv({ VITE_MIDNIGHT_UNDEPLOYED_MPC_ROOT_PUBLIC_KEY: '0x04abc' }),
   ).toThrow('Invalid VITE_MIDNIGHT_UNDEPLOYED_MPC_ROOT_PUBLIC_KEY')
+  for (const value of ['ftp://cache.example/v1/', '127.0.0.1:3000/cache']) {
+    expect(() =>
+      parseMidnightUndeployedEnv({ VITE_MIDNIGHT_UNDEPLOYED_MPC_OUTPUT_CACHE_URL: value }),
+    ).toThrow('Invalid VITE_MIDNIGHT_UNDEPLOYED_MPC_OUTPUT_CACHE_URL')
+  }
 })
 
 test.each([

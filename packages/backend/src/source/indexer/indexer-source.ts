@@ -1,17 +1,15 @@
+import { urlWithoutCredentials } from '@sig-net/explorer-api'
 import { normaliseContractAddressHex, type SignetContractRole } from '@sig-net/explorer-lib'
-import {
-  type IndexedSignetMiscEvent,
-  redactUrlQuery,
-  signetEventSourceFromIndexer,
-} from '@sig-net/midnight'
+import { type IndexedSignetMiscEvent, signetEventSourceFromIndexer } from '@sig-net/midnight'
 import { z } from 'zod'
 
-import type {
-  MidnightSource,
-  SourceBlock,
-  SourceBlockId,
-  SourceBlockRange,
-  SourceSignetEvent,
+import {
+  type MidnightSource,
+  type SourceBlock,
+  type SourceBlockId,
+  type SourceBlockRange,
+  type SourceSignetEvent,
+  UnservedContractStateError,
 } from '../port.ts'
 
 export interface IndexerSourceOptions {
@@ -47,7 +45,10 @@ export function createIndexerSource({
 
   const redacted = <T>(work: () => Promise<T>): Promise<T> =>
     work().catch((error: unknown) => {
-      throw new Error(withoutQueryString(queryUrl, reasonOf(error)))
+      const message = withoutQueryString(queryUrl, reasonOf(error))
+      throw error instanceof UnservedContractStateError
+        ? new UnservedContractStateError(message)
+        : new Error(message)
     })
 
   const graphql = <T>(
@@ -64,7 +65,7 @@ export function createIndexerSource({
       })
       if (!response.ok) {
         throw new Error(
-          `the indexer answered HTTP ${String(response.status)} for ${redactUrlQuery(queryUrl)}`,
+          `the indexer answered HTTP ${String(response.status)} for ${urlWithoutCredentials(queryUrl)}`,
         )
       }
       const body = validated(graphqlResponseSchema, await response.json())
@@ -152,6 +153,29 @@ export function createIndexerSource({
         }
         return transaction.raw
       }),
+    contractStateAfter: (transactionHash, contractAddress) =>
+      redacted(async () => {
+        const address = normaliseContractAddressHex(contractAddress)
+        const { transactions } = await graphql(contractStatesSchema, CONTRACT_STATES_QUERY, {
+          hash: transactionHash,
+        })
+        const transaction = transactions[0]
+        if (transaction === undefined) {
+          throw new UnservedContractStateError(
+            `the indexer holds no transaction ${transactionHash}`,
+          )
+        }
+        const action = transaction.contractActions.findLast((each) => each.address === address)
+        if (action === undefined) {
+          return null
+        }
+        if (action.state === null) {
+          throw new UnservedContractStateError(
+            `the indexer serves no state of contract ${address} after transaction ${transactionHash}`,
+          )
+        }
+        return action.state
+      }),
   }
 }
 
@@ -163,6 +187,8 @@ const BLOCK_AT_QUERY =
   'query BlockAt($height: Int!) { block(offset: { height: $height }) { hash timestamp } }'
 const RAW_TRANSACTION_QUERY =
   'query RawTransaction($hash: HexEncoded!) { transactions(offset: { hash: $hash }) { raw } }'
+const CONTRACT_STATES_QUERY =
+  'query ContractStates($hash: HexEncoded!) { transactions(offset: { hash: $hash }) { contractActions { address state } } }'
 
 function lowerHex(hex: string): string {
   return hex.replace(/^0x/i, '').toLowerCase()
@@ -195,6 +221,13 @@ const blockAtSchema = z.object({
   block: z.object({ hash: hashSchema, timestamp: timestampSchema }).nullable(),
 })
 const rawTransactionSchema = z.object({ transactions: z.array(z.object({ raw: hexSchema })) })
+const contractStatesSchema = z.object({
+  transactions: z.array(
+    z.object({
+      contractActions: z.array(z.object({ address: hashSchema, state: hexSchema.nullable() })),
+    }),
+  ),
+})
 
 /**
  * `work`, rejected with a timeout once `timeoutMs` passes. The signal aborts at the same moment, for
@@ -226,8 +259,9 @@ function withDeadline<T>(
 }
 
 /**
- * `message` with `url` and each value of its query string masked, in every form a server may echo
- * a value: as `url` writes it, as a URL parser serialises it, decoded, and percent encoded.
+ * `message` with `url` cut by `urlWithoutCredentials` and each value of its query string masked, in
+ * every form a server may echo a value: as `url` writes it, as a URL parser serialises it, decoded,
+ * and percent encoded.
  */
 function withoutQueryString(url: string, message: string): string {
   const forms = new Set<string>()
@@ -250,7 +284,7 @@ function withoutQueryString(url: string, message: string): string {
     forms.add(form.replaceAll(/%[0-9a-f]{2}/gi, (escape) => escape.toUpperCase()))
   }
   forms.delete('')
-  let masked = message.replaceAll(url, redactUrlQuery(url))
+  let masked = message.replaceAll(url, urlWithoutCredentials(url))
   // The longest form first, so that a form holding another is masked whole.
   for (const form of [...forms].sort((a, b) => b.length - a.length)) {
     masked = masked.replaceAll(form, 'REDACTED')

@@ -3,11 +3,7 @@ import {
   requestCellWireSchema,
   textWithoutUrlCredentials,
 } from '@sig-net/explorer-api'
-import {
-  decodeSignetContractEvent,
-  type SignBidirectionalLifecycle,
-  type SignetContractEvent,
-} from '@sig-net/explorer-lib'
+import { decodeSignetContractEvent, type SignetContractEvent } from '@sig-net/explorer-lib'
 import { type MidnightNetwork, SignetEventName } from '@sig-net/midnight'
 import type { Insertable, Selectable } from 'kysely'
 import { z } from 'zod'
@@ -19,8 +15,11 @@ import {
   type NetworkDatabase,
   networkDb,
   type StoredInspection,
+  storedRequestDestination,
   type TransactionsTable,
 } from '../db/schema.ts'
+import { withRequestCellsFromContractState } from '../inspection/request-cells-from-contract-state.ts'
+import type { InspectedNotification } from '../inspection/sign-bidirectional-transaction-inspection.ts'
 import type { MidnightSource, SourceBlock, SourceBlockId } from '../source/port.ts'
 
 /**
@@ -61,11 +60,8 @@ export interface IngestCycleDependencies {
  */
 export type InspectTransaction = (
   rawTransactionHex: string,
-  notifications: readonly SignBidirectionalNotificationEvent[],
+  notifications: readonly InspectedNotification[],
 ) => StoredInspection
-
-export type SignBidirectionalNotificationEvent =
-  SignBidirectionalLifecycle['signBidirectionalEvents'][number]
 
 export interface IngestCycleSettings {
   readonly network: MidnightNetwork
@@ -136,7 +132,7 @@ interface RangeTransaction {
   readonly blockHeight: number
   readonly blockHash: string
   readonly blockTime: Date
-  readonly notifications: SignBidirectionalNotificationEvent[]
+  readonly notifications: InspectedNotification[]
 }
 
 class CursorSuperseded extends Error {}
@@ -186,7 +182,7 @@ async function readAndStoreRange(
   try {
     await tables.transaction().execute(async (transaction) => {
       await moveCursor(transaction, state, toBlock, cursorBlock, tip, settings)
-      await storeRange(transaction, transactionRows, events)
+      await storeRange(transaction, settings.network, transactionRows, events)
     })
   } catch (error) {
     if (error instanceof CursorSuperseded) {
@@ -297,9 +293,9 @@ function transactionsOf(events: readonly SignetContractEvent[]): RangeTransactio
 
 /**
  * The row of each transaction. One that emitted a sign bidirectional event carries its bytes and
- * its inspection.
+ * its inspection, completed from the callers' states by {@link withRequestCellsFromContractState}.
  *
- * @throws When the source cannot serve the bytes of a transaction to inspect.
+ * @throws When the source cannot serve the bytes or a caller's state of a transaction to inspect.
  */
 async function inspectedTransactionRows(
   transactions: readonly RangeTransaction[],
@@ -322,10 +318,16 @@ async function inspectedTransactionRows(
     RAW_TRANSACTION_FETCHES_AT_ONCE,
     async (transaction) => {
       const raw = await source.rawTransaction(transaction.hash)
+      const inspection = await storableInspectionOf(
+        raw,
+        transaction.notifications,
+        inspect,
+        (contractAddress) => source.contractStateAfter(transaction.hash, contractAddress),
+      )
       const row = rows.get(transaction.hash)
       if (row !== undefined) {
         row.raw = bytesOfHex(raw)
-        row.inspection = storedInspectionJson(inspect, raw, transaction.notifications)
+        row.inspection = JSON.stringify(inspection)
       }
     },
   )
@@ -333,19 +335,34 @@ async function inspectedTransactionRows(
 }
 
 /**
- * The inspection of a transaction as the JSON its row holds. A throw, a result that does not
- * serialise, one holding a character PostgreSQL refuses and one the wire's schemas reject are each
- * the failed inspection of the whole transaction.
+ * The inspection of the transaction `rawTransactionHex`, completed from the callers' states by
+ * {@link withRequestCellsFromContractState}, as a transaction's row may hold it.
+ *
+ * @throws When `contractStateAfter` rejects.
  */
-function storedInspectionJson(
-  inspect: InspectTransaction,
+export async function storableInspectionOf(
   rawTransactionHex: string,
-  notifications: readonly SignBidirectionalNotificationEvent[],
-): string {
-  const failed = (reason: unknown): string =>
-    JSON.stringify({ failed: recordedErrorText(reason) } satisfies StoredInspection)
+  notifications: readonly InspectedNotification[],
+  inspect: InspectTransaction,
+  contractStateAfter: (contractAddress: string) => Promise<string | null>,
+): Promise<StoredInspection> {
+  const inspection = await withRequestCellsFromContractState(
+    storableInspection(() => inspect(rawTransactionHex, notifications)),
+    notifications,
+    contractStateAfter,
+  )
+  return storableInspection(() => inspection)
+}
+
+/**
+ * The inspection `produce` returns, as a transaction's row may hold it. A throw, a result that does
+ * not serialise, one holding a character PostgreSQL refuses and one the wire's schemas reject are
+ * each the failed inspection of the whole transaction.
+ */
+function storableInspection(produce: () => StoredInspection): StoredInspection {
+  const failed = (reason: unknown): StoredInspection => ({ failed: recordedErrorText(reason) })
   try {
-    const inspection = inspect(rawTransactionHex, notifications)
+    const inspection = produce()
     if ('failed' in inspection) {
       return failed(inspection.failed)
     }
@@ -371,7 +388,7 @@ function storedInspectionJson(
         'failed' in request ? { failed: recordedErrorText(request.failed) } : request,
       ]),
     )
-    return JSON.stringify({ ...stored.data, requests } satisfies StoredInspection)
+    return { ...stored.data, requests }
   } catch (error) {
     return failed(error)
   }
@@ -455,6 +472,7 @@ async function moveCursor(
  */
 async function storeRange(
   transaction: NetworkDatabase,
+  network: MidnightNetwork,
   transactionRows: readonly TransactionRow[],
   events: readonly SignetContractEvent[],
 ): Promise<void> {
@@ -478,7 +496,7 @@ async function storeRange(
     }
   }
   for (const ids of chunksOf([...requestIds], ROWS_PER_STATEMENT)) {
-    await recomputeRequests(transaction, ids)
+    await recomputeRequests(transaction, network, ids)
   }
   for (const rows of chunksOf([...callers.values()], ROWS_PER_STATEMENT)) {
     await transaction
@@ -502,9 +520,14 @@ function eventRowOf(event: SignetContractEvent): EventRow {
   }
 }
 
-/** Writes the `requests` row of each id from every stored event that declares it. */
-async function recomputeRequests(
+/**
+ * Writes the `requests` row of each id from every stored event that declares it. A second writer
+ * of these rows takes the `ingest_state` row lock first, as {@link moveCursor} does, or a row may
+ * be written from a snapshot that misses the other's commit.
+ */
+export async function recomputeRequests(
   transaction: NetworkDatabase,
+  network: MidnightNetwork,
   requestIds: readonly string[],
 ): Promise<void> {
   await transaction
@@ -518,6 +541,7 @@ async function recomputeRequests(
       'sign_bidirectional_count',
       'signature_responded_count',
       'respond_bidirectional_count',
+      'destination',
     ])
     .expression((expression) =>
       expression
@@ -525,7 +549,8 @@ async function recomputeRequests(
         .innerJoin('transactions as t', 't.hash', 'e.transaction_hash')
         .where('e.request_id', 'in', requestIds)
         .groupBy('e.request_id')
-        .select(({ fn }) => {
+        .select((eb) => {
+          const { fn } = eb
           const firstTimeOf = (name: SignetEventName) =>
             fn.min('t.block_time').filterWhere('e.name', '=', name)
           const countOf = (name: SignetEventName) =>
@@ -539,6 +564,7 @@ async function recomputeRequests(
             countOf(SignetEventName.SignBidirectionalEvent).as('sign_bidirectional_count'),
             countOf(SignetEventName.SignatureRespondedEvent).as('signature_responded_count'),
             countOf(SignetEventName.RespondBidirectionalEvent).as('respond_bidirectional_count'),
+            storedRequestDestination(network, eb.ref('e.request_id')).as('destination'),
           ]
         }),
     )
@@ -551,6 +577,7 @@ async function recomputeRequests(
         sign_bidirectional_count: update.ref('excluded.sign_bidirectional_count'),
         signature_responded_count: update.ref('excluded.signature_responded_count'),
         respond_bidirectional_count: update.ref('excluded.respond_bidirectional_count'),
+        destination: update.ref('excluded.destination'),
       })),
     )
     .execute()

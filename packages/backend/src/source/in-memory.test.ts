@@ -4,7 +4,7 @@ import { SignetEventName } from '@sig-net/midnight'
 import { describe, expect, it } from 'vitest'
 
 import { createInMemoryMidnightSource, type InMemoryBlock } from './in-memory.ts'
-import type { SourceSignetEvent } from './port.ts'
+import { type SourceSignetEvent, UnservedContractStateError } from './port.ts'
 
 const GENESIS_HASH = '00'.repeat(32)
 const REQUEST_ID = new Uint8Array(32).fill(0xa1)
@@ -19,6 +19,7 @@ function blockOf(id: number, hash: string, events: readonly SourceSignetEvent[])
     rawTransactions: Object.fromEntries(
       events.map(({ source }) => [source.transactionHash, `aa${source.id.toString(16)}`]),
     ),
+    contractStates: {},
   }
 }
 
@@ -102,5 +103,27 @@ describe('the in-memory source', () => {
     expect(() => {
       source.replaceBlock(blockOf(1, replacedHash, [notification(1)]))
     }).toThrow('names block')
+  })
+
+  it('serves the state a transaction left a contract in', async () => {
+    const acting = 'c1'.repeat(32)
+    const untouched = 'c2'.repeat(32)
+    const withActions = notification(1).source.transactionHash
+    const withoutActions = 'e1'.repeat(32)
+    const source = createInMemoryMidnightSource(GENESIS_HASH, [
+      {
+        ...blockOf(1, FIXTURE_BLOCK_HASH, [notification(1)]),
+        rawTransactions: { [withActions]: 'aa1', [withoutActions]: 'aa2' },
+        contractStates: { [withActions]: { [acting]: 'bb01' } },
+      },
+    ])
+
+    expect(await source.contractStateAfter(withActions, acting)).toBe('bb01')
+    expect(await source.contractStateAfter(withActions, `0x${acting.toUpperCase()}`)).toBe('bb01')
+    expect(await source.contractStateAfter(withActions, untouched)).toBeNull()
+    expect(await source.contractStateAfter(withoutActions, acting)).toBeNull()
+    const unheld = source.contractStateAfter('e2'.repeat(32), acting)
+    await expect(unheld).rejects.toThrow('the in-memory source holds no transaction')
+    await expect(unheld).rejects.toBeInstanceOf(UnservedContractStateError)
   })
 })

@@ -16,7 +16,7 @@
     "@microlink/react-json-view": "1.31.34",
     "@sig-net/explorer-api": "workspace:*",
     "@sig-net/explorer-lib": "workspace:*",
-    "@sig-net/midnight": "0.26.0-rc.16",
+    "@sig-net/midnight": "0.27.0",
     "@tanstack/react-router": "^1.170.36",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.3.0",

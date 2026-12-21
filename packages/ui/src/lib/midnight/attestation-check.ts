@@ -10,12 +10,13 @@ import {
   type OutputKind,
   type RespondBidirectionalEvent,
   type SignBidirectionalEvent,
+  type TronTriggerSmartContractTxParams,
   verifyAttestedOutput,
   verifyRespondBidirectionalAttestation,
 } from '@sig-net/midnight'
 
-import type { EvmTransactionOutput } from '@/lib/midnight/evm-transaction-output'
 import { parseMpcRootPublicKey } from '@/lib/midnight/network'
+import type { TransactionOutput } from '@/lib/midnight/transaction-output'
 
 /** Whether a posted attestation is by the requesting contract's response key, and over what. */
 export type AttestationCheck =
@@ -35,7 +36,7 @@ export type AttestationCheck =
   | { readonly status: 'invalid'; readonly responseKey: string; readonly reason: string }
 
 /** Where an attested output was obtained. */
-export type AttestedOutputSource = 'mpc-cache' | 'evm-node'
+export type AttestedOutputSource = 'mpc-cache' | 'evm-node' | 'tron-node'
 
 /** Whether an output obtained for an attestation is the one it declares, by width and hash. */
 export type AttestedOutputCheck =
@@ -45,7 +46,7 @@ export type AttestedOutputCheck =
       readonly serializedOutput: Uint8Array
       /**
        * The transaction's return data, decoded by the request's output deserialisation schema.
-       * Null unless the output was rebuilt from a trace that carries return data.
+       * Null unless the output was rebuilt from a node's return data.
        */
       readonly decodedOutput: AbiDecodedOutput | null
     }
@@ -59,9 +60,14 @@ export type AttestedExecution =
   /** The serialised output the MPC cached before posting, verbatim and unverified. */
   | { readonly status: 'cached'; readonly serializedOutput: Uint8Array }
   | {
-      readonly status: 'traced'
+      readonly status: 'evm-traced'
       readonly request: SignBidirectionalEvent
-      readonly transactionOutput: EvmTransactionOutput
+      readonly transactionOutput: TransactionOutput
+    }
+  | {
+      readonly status: 'tron-receipt'
+      readonly request: SignBidirectionalEvent<TronTriggerSmartContractTxParams>
+      readonly transactionOutput: TransactionOutput
     }
   /** No output to check against, and why. */
   | { readonly status: 'unavailable'; readonly reason: string }
@@ -124,12 +130,14 @@ export function checkAttestedOutput(
       reason: `the MPC cache holds ${widthMismatch(serializedOutput) ?? 'bytes of another hash'} for this request`,
     }
   }
+  const source = execution.status === 'evm-traced' ? 'evm-node' : 'tron-node'
   const { request, transactionOutput } = execution
+  const wording = MISMATCH_WORDING[source]
   if (transactionOutput.status === 'unreadable') {
     return {
       status: 'mismatch',
-      source: 'evm-node',
-      reason: `the traced transaction yields no output: ${transactionOutput.reason}`,
+      source,
+      reason: `${wording.unreadable} yields no output: ${transactionOutput.reason}`,
     }
   }
   const { trace } = transactionOutput
@@ -149,16 +157,33 @@ export function checkAttestedOutput(
   } catch (error) {
     return {
       status: 'mismatch',
-      source: 'evm-node',
-      reason: `the traced return data yields no respond output: ${error instanceof Error ? error.message : String(error)}`,
+      source,
+      reason: `${wording.returnData} yields no respond output: ${error instanceof Error ? error.message : String(error)}`,
     }
   }
   if (attested(serializedOutput)) {
-    return { status: 'attested', source: 'evm-node', serializedOutput, decodedOutput }
+    return { status: 'attested', source, serializedOutput, decodedOutput }
   }
   return {
     status: 'mismatch',
-    source: 'evm-node',
-    reason: `the trace yields ${widthMismatch(serializedOutput) ?? 'an output of another hash'}`,
+    source,
+    reason: `${wording.output} yields ${widthMismatch(serializedOutput) ?? 'an output of another hash'}`,
   }
 }
+
+/** What a mismatch from a destination's node names as the thing that yields the output. */
+const MISMATCH_WORDING = {
+  'evm-node': {
+    unreadable: 'the traced transaction',
+    returnData: 'the traced return data',
+    output: 'the trace',
+  },
+  'tron-node': {
+    unreadable: 'the receipt',
+    returnData: 'the return data of the receipt',
+    output: 'the receipt',
+  },
+} as const satisfies Record<
+  Exclude<AttestedOutputSource, 'mpc-cache'>,
+  { readonly unreadable: string; readonly returnData: string; readonly output: string }
+>

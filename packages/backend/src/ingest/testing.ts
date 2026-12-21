@@ -1,5 +1,7 @@
 import type { SignetContractEvent } from '@sig-net/explorer-lib'
-import { MidnightNetwork } from '@sig-net/midnight'
+import { indexedSignetContractEvent } from '@sig-net/explorer-lib/testing'
+import { hexToBytes, MidnightNetwork, parseRequestIdHex, SignetEventName } from '@sig-net/midnight'
+import { LOCAL_TRON_REQUEST_ID } from '@sig-net/explorer-api/testing'
 
 import {
   createInMemoryMidnightSource,
@@ -7,6 +9,12 @@ import {
   type InMemoryMidnightSource,
 } from '../source/in-memory.ts'
 import type { SourceSignetEvent } from '../source/port.ts'
+import {
+  LOCAL_TRON_SIGN_BIDIRECTIONAL_RAW_TRANSACTION_HEX,
+  LOCAL_TRON_VAULT_ADDRESS_HEX,
+  LOCAL_TRON_VAULT_REQUESTS_PATH,
+  LOCAL_TRON_VAULT_STATE_AFTER_SIGN_BIDIRECTIONAL_HEX,
+} from '../inspection/sign-bidirectional-transaction-inspection.fixture.ts'
 import type { IngestCycleSettings, InspectTransaction } from './ingest-cycle.ts'
 
 export const GENESIS_HASH = '9e'.repeat(32)
@@ -84,6 +92,7 @@ export function blockOf(
         .filter((hash) => !withoutRaw.includes(hash))
         .map((hash) => [hash, rawOf(hash)]),
     ),
+    contractStates: {},
   }
 }
 
@@ -105,3 +114,52 @@ export const inspectedWithoutCells: InspectTransaction = (_raw, notifications) =
     notifications.map(({ source }) => [String(source.id), { cell: null }]),
   ),
 })
+
+/** The Tron vault's notification of the inspection fixtures, as event `id`. */
+export function tronNotification(id: number): SignetContractEvent {
+  return indexedSignetContractEvent(
+    id,
+    'signer',
+    SignetEventName.SignBidirectionalEvent,
+    [
+      1,
+      ...hexToBytes(parseRequestIdHex(LOCAL_TRON_REQUEST_ID)),
+      ...hexToBytes(LOCAL_TRON_VAULT_ADDRESS_HEX),
+      LOCAL_TRON_VAULT_REQUESTS_PATH.length,
+      ...LOCAL_TRON_VAULT_REQUESTS_PATH,
+    ],
+    0,
+  )
+}
+
+/**
+ * A chain to block `toHeight` whose every transaction is the Tron transaction of the inspection
+ * fixtures, and which serves the Tron vault's state after it for the transactions `servesStateOf`
+ * names.
+ */
+export function tronChainOf(
+  toHeight: number,
+  placed: readonly PlacedEvent[],
+  { servesStateOf }: { readonly servesStateOf: readonly string[] },
+): InMemoryMidnightSource {
+  const blocks: InMemoryBlock[] = []
+  for (let height = FIRST_BLOCK; height <= toHeight; height += 1) {
+    const block = blockOf(height, placed)
+    const hashes = Object.keys(block.rawTransactions)
+    blocks.push({
+      ...block,
+      rawTransactions: Object.fromEntries(
+        hashes.map((hash) => [hash, LOCAL_TRON_SIGN_BIDIRECTIONAL_RAW_TRANSACTION_HEX]),
+      ),
+      contractStates: Object.fromEntries(
+        hashes
+          .filter((hash) => servesStateOf.includes(hash))
+          .map((hash) => [
+            hash,
+            { [LOCAL_TRON_VAULT_ADDRESS_HEX]: LOCAL_TRON_VAULT_STATE_AFTER_SIGN_BIDIRECTIONAL_HEX },
+          ]),
+      ),
+    })
+  }
+  return createInMemoryMidnightSource(GENESIS_HASH, blocks)
+}

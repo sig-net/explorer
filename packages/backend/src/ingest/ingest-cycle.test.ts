@@ -5,21 +5,43 @@ import {
   type RequestCellWire,
   textWithoutUrlCredentials,
 } from '@sig-net/explorer-api'
+import { LOCAL_TRON_REQUEST_ID, PREPROD_REQUEST_CELL_WIRE } from '@sig-net/explorer-api/testing'
 import { MIDNIGHT_NETWORKS, type SignetContractEvent } from '@sig-net/explorer-lib'
 import {
   indexedSignetContractEvent,
   notificationEvent,
   responseEvent,
 } from '@sig-net/explorer-lib/testing'
-import { MidnightNetwork, SignetEventName } from '@sig-net/midnight'
+import {
+  calculateRequestId,
+  hexToBytes,
+  isTronRequest,
+  MidnightNetwork,
+  parseRequestIdHex,
+  requestIdHex,
+  SignetEventName,
+} from '@sig-net/midnight'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { migrateNetworkSchema, wipeNetworkSchema } from '../db/migrate.ts'
 import { networkDb, type StoredInspection } from '../db/schema.ts'
 import { createTestDatabase, seedNetworkEvents, type TestDatabase } from '../db/testing.ts'
+import { requestCellInContractState } from '../inspection/request-cell-in-contract-state.ts'
+import { inspectTransactionForStorage } from '../inspection/sign-bidirectional-transaction-inspection.ts'
+import {
+  LOCAL_TRON_SIGN_BIDIRECTIONAL_RAW_TRANSACTION_HEX,
+  LOCAL_TRON_SIGN_BIDIRECTIONAL_TRANSACTION_HASH,
+  LOCAL_TRON_VAULT_ADDRESS_HEX,
+  LOCAL_TRON_VAULT_REQUESTS_PATH,
+  LOCAL_TRON_VAULT_STATE_AFTER_SIGN_BIDIRECTIONAL_HEX,
+} from '../inspection/sign-bidirectional-transaction-inspection.fixture.ts'
 import { createPostgresExplorerService } from '../service/postgres-explorer-service.ts'
 import { createInMemoryMidnightSource } from '../source/in-memory.ts'
-import type { MidnightSource, SourceBlockRange } from '../source/port.ts'
+import {
+  type MidnightSource,
+  type SourceBlockRange,
+  UnservedContractStateError,
+} from '../source/port.ts'
 import {
   type IngestCycleOutcome,
   type IngestCycleSettings,
@@ -54,6 +76,13 @@ const CALLER_2 = new Uint8Array(32).fill(0xc2)
 const CALLER_1_HEX = 'c1'.repeat(32)
 const CALLER_2_HEX = 'c2'.repeat(32)
 
+const LOCAL_TRON_REQUEST_ID_HEX = parseRequestIdHex(LOCAL_TRON_REQUEST_ID)
+const LOCAL_TRON_REQUEST_CELL = requestCellInContractState(
+  LOCAL_TRON_VAULT_STATE_AFTER_SIGN_BIDIRECTIONAL_HEX,
+  LOCAL_TRON_VAULT_REQUESTS_PATH,
+  LOCAL_TRON_REQUEST_ID_HEX,
+)
+
 let database: TestDatabase
 
 beforeAll(async () => {
@@ -73,6 +102,22 @@ beforeEach(async () => {
 
 function notification(id: number, requestId = REQUEST_A, caller = CALLER_1): SignetContractEvent {
   return notificationEvent(id, requestId, caller, 0)
+}
+
+/** A notification on the signer by `caller` for `requestId`, declaring the record at `path`. */
+function notificationAt(
+  id: number,
+  requestId: Uint8Array,
+  caller: Uint8Array,
+  path: readonly number[],
+): SignetContractEvent {
+  return indexedSignetContractEvent(
+    id,
+    'signer',
+    SignetEventName.SignBidirectionalEvent,
+    [1, ...requestId, ...caller, path.length, ...path],
+    0,
+  )
 }
 
 function signature(id: number, requestId = REQUEST_A): SignetContractEvent {
@@ -161,17 +206,23 @@ function cycle(
   return runIngestCycle({ db: database.db, source, inspect }, { ...SETTINGS, ...settings })
 }
 
-/** `source` with a record of the ranges and the raw transactions read from it. */
+/**
+ * `source` with a record of the ranges, the raw transactions and the contract states, as
+ * `<transaction hash> <contract address>`, read from it.
+ */
 function observed(source: MidnightSource): {
   readonly source: MidnightSource
   readonly ranges: SourceBlockRange[]
   readonly rawFetches: string[]
+  readonly stateReads: string[]
 } {
   const ranges: SourceBlockRange[] = []
   const rawFetches: string[] = []
+  const stateReads: string[] = []
   return {
     ranges,
     rawFetches,
+    stateReads,
     source: {
       ...source,
       eventsIn: (range) => {
@@ -181,6 +232,10 @@ function observed(source: MidnightSource): {
       rawTransaction: (hash) => {
         rawFetches.push(hash)
         return source.rawTransaction(hash)
+      },
+      contractStateAfter: (transactionHash, contractAddress) => {
+        stateReads.push(`${transactionHash} ${contractAddress}`)
+        return source.contractStateAfter(transactionHash, contractAddress)
       },
     },
   }
@@ -192,6 +247,7 @@ const SOURCE_METHODS = [
   'blockAt',
   'eventsIn',
   'rawTransaction',
+  'contractStateAfter',
 ] as const
 
 function failingAt(
@@ -352,6 +408,7 @@ describe('the ingest cycle', () => {
       blockAt: down,
       eventsIn: down,
       rawTransaction: down,
+      contractStateAfter: down,
     }
 
     expect(await cycle(neverAnswering)).toEqual({ kind: 'failed', error: 'the indexer is down' })
@@ -482,9 +539,22 @@ describe('the ingest cycle', () => {
         sign_bidirectional_count: 1,
         signature_responded_count: 1,
         respond_bidirectional_count: 1,
+        destination: null,
       },
     ])
     expect(await callersOf()).toEqual([{ request_id: REQUEST_A_HEX, caller: CALLER_1_HEX }])
+  })
+
+  it('a state the source does not serve fails the cycle', async () => {
+    const source = chainOf(1010, [at(1002, notification(1))])
+    const error = 'the indexer holds no transaction'
+
+    const outcome = await cycle(
+      failingAt(source, 'contractStateAfter', new UnservedContractStateError(error)),
+    )
+
+    expect(outcome).toEqual({ kind: 'failed', error })
+    expect(await transactionsOf()).toEqual([])
   })
 
   it('a failing read leaves the cursor and the tables unchanged', async () => {
@@ -767,6 +837,7 @@ describe('the ingest cycle', () => {
         sign_bidirectional_count: 0,
         signature_responded_count: 1,
         respond_bidirectional_count: 0,
+        destination: null,
       },
     ])
     expect(await callersOf()).toEqual([])
@@ -782,6 +853,7 @@ describe('the ingest cycle', () => {
         sign_bidirectional_count: 1,
         signature_responded_count: 1,
         respond_bidirectional_count: 0,
+        destination: null,
       },
     ])
     expect(await callersOf()).toEqual([{ request_id: REQUEST_A_HEX, caller: CALLER_1_HEX }])
@@ -1264,5 +1336,232 @@ describe('the ingest cycle', () => {
     expect(await servedInspections()).toEqual(
       failed.map((inspection, index) => ({ id: index + 1, inspection })),
     )
+  })
+})
+
+describe('the ingest reads a request cell the transcript lacks from the contract state', () => {
+  const tronRequest = hexToBytes(LOCAL_TRON_REQUEST_ID_HEX)
+
+  it('reads each caller of a transaction once and keeps a null cell the state does not hold', async () => {
+    const transaction = 'd4'.repeat(32)
+    const placed = [
+      at(
+        1002,
+        notificationAt(1, tronRequest, CALLER_1, LOCAL_TRON_VAULT_REQUESTS_PATH),
+        transaction,
+      ),
+      at(1002, notificationAt(2, REQUEST_A, CALLER_1, LOCAL_TRON_VAULT_REQUESTS_PATH), transaction),
+      at(
+        1002,
+        notificationAt(3, tronRequest, CALLER_2, LOCAL_TRON_VAULT_REQUESTS_PATH),
+        transaction,
+      ),
+    ]
+    const chain = chainOf(1010, placed)
+    chain.replaceBlock({
+      ...blockOf(1002, placed),
+      contractStates: {
+        [transaction]: { [CALLER_1_HEX]: LOCAL_TRON_VAULT_STATE_AFTER_SIGN_BIDIRECTIONAL_HEX },
+      },
+    })
+    const { source, stateReads } = observed(chain)
+
+    expect(await cycle(source)).toMatchObject({ kind: 'stored', events: 3 })
+
+    expect(stateReads).toEqual([`${transaction} ${CALLER_1_HEX}`, `${transaction} ${CALLER_2_HEX}`])
+    expect(LOCAL_TRON_REQUEST_CELL).not.toBeNull()
+    expect(await transactionsOf()).toMatchObject([
+      {
+        hash: bytes(transaction),
+        raw: bytes(rawOf(transaction)),
+        inspection: {
+          callChains: [],
+          requests: {
+            '1': { cell: LOCAL_TRON_REQUEST_CELL },
+            '2': { cell: null },
+            '3': { cell: null },
+          },
+        },
+      },
+    ])
+  })
+
+  it('stores a state the reader refuses as the failure of that notification alone', async () => {
+    const transaction = 'd5'.repeat(32)
+    const placed = [
+      at(1002, notificationAt(1, tronRequest, CALLER_1, [2, 1]), transaction),
+      at(
+        1002,
+        notificationAt(2, tronRequest, CALLER_1, LOCAL_TRON_VAULT_REQUESTS_PATH),
+        transaction,
+      ),
+      at(
+        1002,
+        notificationAt(3, tronRequest, CALLER_2, LOCAL_TRON_VAULT_REQUESTS_PATH),
+        transaction,
+      ),
+    ]
+    const chain = chainOf(1010, placed)
+    chain.replaceBlock({
+      ...blockOf(1002, placed),
+      contractStates: {
+        [transaction]: {
+          [CALLER_1_HEX]: LOCAL_TRON_VAULT_STATE_AFTER_SIGN_BIDIRECTIONAL_HEX,
+          [CALLER_2_HEX]: 'deadbeef',
+        },
+      },
+    })
+
+    expect(await cycle(chain)).toMatchObject({ kind: 'stored', events: 3 })
+
+    expect(await transactionsOf()).toMatchObject([
+      {
+        hash: bytes(transaction),
+        inspection: {
+          callChains: [],
+          requests: {
+            '1': { failed: expect.stringContaining('ends before txParamType') },
+            '2': { cell: LOCAL_TRON_REQUEST_CELL },
+            '3': { failed: expect.stringContaining('Unable to deserialize ContractState') },
+          },
+        },
+      },
+    ])
+    expect(await stateOf()).toMatchObject({ cursor_height: 1008, last_error: null })
+  })
+
+  it('reads no state for a cell the transcript held, a failed entry or a failed inspection', async () => {
+    const held = 'd6'.repeat(32)
+    const failedWhole = 'd7'.repeat(32)
+    const thrown = 'd8'.repeat(32)
+    const placed = [
+      at(1002, notification(1, REQUEST_A), held),
+      at(1002, notification(2, REQUEST_B), held),
+      at(1003, notification(3, REQUEST_C), failedWhole),
+      at(1004, notification(4, REQUEST_C), thrown),
+    ]
+    const { source, stateReads } = observed(chainOf(1010, placed))
+    const cell = bytesCellOf('ab', 1)
+    const inspect: InspectTransaction = (raw) => {
+      if (raw === rawOf(thrown)) {
+        throw new Error('cannot read the transaction')
+      }
+      return raw === rawOf(failedWhole)
+        ? { failed: 'no call chain' }
+        : { callChains: [], requests: { '1': { cell }, '2': { failed: 'no record' } } }
+    }
+
+    expect(await cycle(source, {}, inspect)).toMatchObject({ kind: 'stored', events: 4 })
+
+    expect(stateReads).toEqual([])
+    expect(await transactionsOf()).toMatchObject([
+      {
+        hash: bytes(held),
+        inspection: { callChains: [], requests: { '1': { cell }, '2': { failed: 'no record' } } },
+      },
+      { hash: bytes(failedWhole), inspection: { failed: 'no call chain' } },
+      { hash: bytes(thrown), inspection: { failed: 'cannot read the transaction' } },
+    ])
+  })
+
+  it('stores the Tron request cell of the fixtures through the real inspection', async () => {
+    const placed = [
+      at(
+        1002,
+        notificationAt(
+          1,
+          tronRequest,
+          hexToBytes(LOCAL_TRON_VAULT_ADDRESS_HEX),
+          LOCAL_TRON_VAULT_REQUESTS_PATH,
+        ),
+        LOCAL_TRON_SIGN_BIDIRECTIONAL_TRANSACTION_HASH,
+      ),
+    ]
+    const chain = chainOf(1010, placed)
+    chain.replaceBlock({
+      ...blockOf(1002, placed),
+      rawTransactions: {
+        [LOCAL_TRON_SIGN_BIDIRECTIONAL_TRANSACTION_HASH]:
+          LOCAL_TRON_SIGN_BIDIRECTIONAL_RAW_TRANSACTION_HEX,
+      },
+      contractStates: {
+        [LOCAL_TRON_SIGN_BIDIRECTIONAL_TRANSACTION_HASH]: {
+          [LOCAL_TRON_VAULT_ADDRESS_HEX]: LOCAL_TRON_VAULT_STATE_AFTER_SIGN_BIDIRECTIONAL_HEX,
+        },
+      },
+    })
+    const { source, stateReads } = observed(chain)
+
+    expect(await cycle(source, {}, inspectTransactionForStorage)).toMatchObject({
+      kind: 'stored',
+      events: 1,
+    })
+
+    expect(stateReads).toEqual([
+      `${LOCAL_TRON_SIGN_BIDIRECTIONAL_TRANSACTION_HASH} ${LOCAL_TRON_VAULT_ADDRESS_HEX}`,
+    ])
+    expect(await transactionsOf()).toMatchObject([
+      {
+        hash: bytes(LOCAL_TRON_SIGN_BIDIRECTIONAL_TRANSACTION_HASH),
+        inspection: {
+          callChains: [{ entryPoint: 'sendDeposit', address: LOCAL_TRON_VAULT_ADDRESS_HEX }],
+          requests: { '1': { cell: LOCAL_TRON_REQUEST_CELL } },
+        },
+      },
+    ])
+    const [served] = await servedInspections()
+    if (served === undefined || 'failed' in served.inspection || !served.inspection.request) {
+      throw new Error('the notification is served without a request record')
+    }
+    expect(isTronRequest(served.inspection.request)).toBe(true)
+    expect(requestIdHex(calculateRequestId(served.inspection.request))).toBe(
+      LOCAL_TRON_REQUEST_ID_HEX,
+    )
+    expect(await requestsOf()).toMatchObject([{ destination: 'tron' }])
+  })
+
+  it('the destination is that of the first notification whose entry holds a cell', async () => {
+    const placed = [
+      at(1002, notification(1, REQUEST_A, CALLER_1)),
+      at(1004, notification(2, REQUEST_A, CALLER_1)),
+      at(1005, notification(3, REQUEST_A, CALLER_1)),
+      at(1006, notification(4, REQUEST_A, CALLER_1)),
+    ]
+    const [, failedEntry, evm, tron] = placed.map((event) => sourceEventOf(event).source)
+    if (failedEntry === undefined || evm === undefined || tron === undefined) {
+      throw new Error('four events are placed')
+    }
+    const inspect: InspectTransaction = (raw, notifications) => ({
+      callChains: [],
+      requests: Object.fromEntries(
+        notifications.map(({ source }) => [
+          String(source.id),
+          raw === rawOf(failedEntry.transactionHash)
+            ? { failed: 'no record' }
+            : {
+                cell:
+                  raw === rawOf(evm.transactionHash)
+                    ? PREPROD_REQUEST_CELL_WIRE
+                    : raw === rawOf(tron.transactionHash)
+                      ? LOCAL_TRON_REQUEST_CELL
+                      : null,
+              },
+        ]),
+      ),
+    })
+
+    const source = chainOf(1010, placed)
+
+    expect(await cycle(source, { maxRange: 4 }, inspect)).toMatchObject({
+      kind: 'stored',
+      events: 2,
+    })
+    expect(await requestsOf()).toMatchObject([{ request_id: REQUEST_A_HEX, destination: null }])
+
+    expect(await cycle(source, { maxRange: 4 }, inspect)).toMatchObject({
+      kind: 'stored',
+      events: 2,
+    })
+    expect(await requestsOf()).toMatchObject([{ request_id: REQUEST_A_HEX, destination: 'evm' }])
   })
 })

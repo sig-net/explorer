@@ -1,13 +1,11 @@
-import { CircleAlert, CircleCheck, CircleHelp, CircleX, RefreshCw } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { CircleAlert, CircleCheck, CircleHelp, CircleX } from 'lucide-react'
+import { useCallback } from 'react'
 
 import { useMidnight } from '@/components/contexts/MidnightContext'
 import { DetailLine, DetailList } from '@/components/detail-list'
 import { ExternalLinkButton } from '@/components/external-link-button'
-import { InfoTooltip } from '@/components/info-tooltip'
+import { NodeLookup } from '@/components/midnight/node-lookup'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { Spinner } from '@/components/ui/spinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { etherscanBroadcastUrl } from '@/lib/midnight/evm-block-explorer'
 import {
@@ -17,55 +15,40 @@ import {
   evmRpcUrl,
   fetchEvmTransactionStatus,
 } from '@/lib/midnight/evm-transaction-status'
-import { formatDuration, formatLocalTimestamp } from '@/lib/format'
+import { formatDuration, formatLocalTimestamp, formatUrlHost } from '@/lib/format'
 
-type LookupState =
-  | { readonly status: 'loading' }
-  | {
-      readonly status: 'loaded'
-      readonly report: EvmTransactionStatusReport
-      /** When the node answered, in epoch milliseconds: what the report's ages are measured to. */
-      readonly checkedAt: number
-    }
-  | { readonly status: 'error'; readonly error: string }
-
-/** A settled lookup, tagged with what it was made for. */
-interface SettledLookup {
-  readonly rpcUrl: string
-  readonly hash: string
-  readonly attempt: number
-  readonly state: LookupState
-}
-
-/** One node's report on the transaction, asked again whenever `attempt` changes. */
-function useEvmTransactionStatus(
-  rpcUrl: string,
-  { hash, from, nonce, gasLimit, maxFeePerGas, value }: EvmTransactionQuery,
-  attempt: number,
-): LookupState {
-  const [settled, setSettled] = useState<SettledLookup | null>(null)
-
-  useEffect(() => {
-    let current = true
-    const settle = (state: LookupState) => {
-      if (current) {
-        setSettled({ rpcUrl, hash, attempt, state })
-      }
-    }
-    fetchEvmTransactionStatus(rpcUrl, { hash, from, nonce, gasLimit, maxFeePerGas, value }).then(
-      (report) => settle({ status: 'loaded', report, checkedAt: Date.now() }),
-      (error: unknown) =>
-        settle({ status: 'error', error: error instanceof Error ? error.message : String(error) }),
-    )
-    return () => {
-      current = false
-    }
-  }, [rpcUrl, hash, from, nonce, gasLimit, maxFeePerGas, value, attempt])
-
-  // A result settled for other inputs is stale, so the current inputs are still loading.
-  return settled?.rpcUrl === rpcUrl && settled.hash === hash && settled.attempt === attempt
-    ? settled.state
-    : { status: 'loading' }
+/**
+ * What the configured RPC node of the transaction's chain reports about it: one node's view, shown
+ * with its caveats.
+ */
+export function EvmTransactionStatus({
+  chainId,
+  transaction,
+  signedTransaction,
+}: {
+  chainId: bigint
+  transaction: EvmTransactionQuery
+  /** The raw signed transaction, offered for broadcast while the node does not know it. */
+  signedTransaction: string
+}) {
+  const { network, config } = useMidnight()
+  const rpcUrl = evmRpcUrl(config, chainId)
+  return (
+    <div className="flex flex-wrap items-center gap-1">
+      <span className="font-bold">On Chain:</span>
+      {rpcUrl === null ? (
+        <span className="text-muted-foreground">
+          no RPC endpoint configured for chain {chainId.toString()}
+        </span>
+      ) : (
+        <Lookup
+          rpcUrl={rpcUrl}
+          transaction={transaction}
+          broadcastUrl={etherscanBroadcastUrl(network, signedTransaction)}
+        />
+      )}
+    </div>
+  )
 }
 
 const SUCCESS = 'text-success-600 dark:text-success-400'
@@ -213,32 +196,27 @@ function Report({
   }
 }
 
-function hostOf(url: string): string {
-  try {
-    return new URL(url).host
-  } catch {
-    return url
-  }
-}
-
 function Lookup({
   rpcUrl,
-  transaction,
+  transaction: { hash, from, nonce, gasLimit, maxFeePerGas, value },
   broadcastUrl,
 }: {
   rpcUrl: string
   transaction: EvmTransactionQuery
   broadcastUrl: string
 }) {
-  const [attempt, setAttempt] = useState(0)
-  const state = useEvmTransactionStatus(rpcUrl, transaction, attempt)
+  const lookup = useCallback(
+    () => fetchEvmTransactionStatus(rpcUrl, { hash, from, nonce, gasLimit, maxFeePerGas, value }),
+    [rpcUrl, hash, from, nonce, gasLimit, maxFeePerGas, value],
+  )
   return (
-    <>
-      <InfoTooltip label="About the on chain status">
+    <NodeLookup
+      lookup={lookup}
+      about={
         <div className="flex max-w-xs flex-col gap-1">
           <p>
-            Best effort: this is what one RPC node ({hostOf(rpcUrl)}) reports, never a source of
-            truth.
+            Best effort: this is what one RPC node ({formatUrlHost(rpcUrl)}) reports, never a source
+            of truth.
           </p>
           <ul className="list-disc pl-4">
             <li>
@@ -265,67 +243,10 @@ function Lookup({
             </li>
           </ul>
         </div>
-      </InfoTooltip>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label="Check the chain again"
-              disabled={state.status === 'loading'}
-              onClick={() => setAttempt((previous) => previous + 1)}
-            />
-          }
-        >
-          <RefreshCw />
-        </TooltipTrigger>
-        <TooltipContent>Check again</TooltipContent>
-      </Tooltip>
-      {state.status === 'loading' && <Spinner aria-label="Checking the chain" />}
-      {state.status === 'loaded' && (
-        <Report report={state.report} checkedAt={state.checkedAt} broadcastUrl={broadcastUrl} />
+      }
+      renderReport={(report, checkedAt) => (
+        <Report report={report} checkedAt={checkedAt} broadcastUrl={broadcastUrl} />
       )}
-      {state.status === 'error' && (
-        <span className="text-muted-foreground inline-flex items-center gap-1">
-          <CircleHelp className="size-4" />
-          could not check: {state.error}
-        </span>
-      )}
-    </>
-  )
-}
-
-/**
- * What the configured RPC node of the transaction's chain reports about it: one node's view, shown
- * with its caveats.
- */
-export function EvmTransactionStatus({
-  chainId,
-  transaction,
-  signedTransaction,
-}: {
-  chainId: bigint
-  transaction: EvmTransactionQuery
-  /** The raw signed transaction, offered for broadcast while the node does not know it. */
-  signedTransaction: string
-}) {
-  const { network, config } = useMidnight()
-  const rpcUrl = evmRpcUrl(config, chainId)
-  return (
-    <div className="flex flex-wrap items-center gap-1">
-      <span className="font-bold">On Chain:</span>
-      {rpcUrl === null ? (
-        <span className="text-muted-foreground">
-          no RPC endpoint configured for chain {chainId.toString()}
-        </span>
-      ) : (
-        <Lookup
-          rpcUrl={rpcUrl}
-          transaction={transaction}
-          broadcastUrl={etherscanBroadcastUrl(network, signedTransaction)}
-        />
-      )}
-    </div>
+    />
   )
 }

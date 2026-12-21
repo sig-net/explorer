@@ -4,41 +4,53 @@ import type {
   InspectedSignBidirectionalLifecycle,
 } from '@sig-net/explorer-api'
 import { notificationEvent, responseEvent } from '@sig-net/explorer-lib/testing'
-import { createInMemoryExplorerService } from '@sig-net/explorer-api/testing'
+import { lifecycleFromWire } from '@sig-net/explorer-api'
+import {
+  createInMemoryExplorerService,
+  EXPLORER_SEED_CASES,
+  explorerSeed,
+  LOCAL_MPC_SECP256K1_PUBLIC_KEY_HEX,
+  LOCAL_TRON_LIFECYCLE_WIRE,
+  LOCAL_TRON_SOLIDIFIED_RECEIPT_BODY,
+  LOCAL_TRON_TRANSACTION_ID,
+} from '@sig-net/explorer-api/testing'
 import { MIDNIGHT_NETWORKS } from '@sig-net/explorer-lib'
-import { bytesToHex, SignetEventName } from '@sig-net/midnight'
+import { bytesToHex, MidnightNetwork, SignetEventName } from '@sig-net/midnight'
 import {
   RouterProvider,
   createMemoryHistory,
   createRootRoute,
   createRouter,
 } from '@tanstack/react-router'
-import { type ReactNode, useEffect } from 'react'
 import { expect, test, vi } from 'vitest'
+import { userEvent } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
 
 import '@/index.css'
 import { ExplorerApiProvider } from '@/components/contexts/ExplorerApiContext'
-import { MidnightProvider, useMidnight } from '@/components/contexts/MidnightContext'
+import { MidnightProvider } from '@/components/contexts/MidnightContext'
 import { ThemeProvider } from '@/components/contexts/ThemeContext'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { truncateMiddle } from '@/lib/format'
 import { DEFAULT_MIDNIGHT_NETWORK, type MidnightNetworkConfig } from '@/lib/midnight/network'
 import { inspectedLifecycle } from '@/lib/midnight/inspected-sign-bidirectional-lifecycle.fixture'
 import {
-  SIGNED_REQUEST,
-  SIGNED_REQUEST_EVM_TRANSACTION_HASH,
-  SIGNED_REQUEST_ID,
-  SIGNED_REQUEST_MPC_RESPONSE,
-  SIGNED_REQUEST_MPC_ROOT_KEY,
-  SIGNED_REQUEST_SIGNING_KEY,
-} from '@/lib/midnight/sign-bidirectional-event.fixture'
+  EVM_SIGNED_REQUEST,
+  EVM_SIGNED_REQUEST_TRANSACTION_HASH,
+  EVM_SIGNED_REQUEST_ID,
+  EVM_SIGNED_REQUEST_MPC_RESPONSE,
+  EVM_SIGNED_REQUEST_MPC_ROOT_KEY,
+  EVM_SIGNED_REQUEST_SIGNING_KEY,
+} from '@/lib/midnight/evm-sign-bidirectional-event.fixture'
+import { EVM_SIGNED_REQUEST_EXECUTED_TRUE_ATTESTATION } from '@/lib/midnight/evm-respond-bidirectional-event.fixture'
 import {
-  EXECUTED_TRUE_ATTESTATION,
-  FIXTURE_MPC_ROOT_KEY,
-} from '@/lib/midnight/respond-bidirectional-event.fixture'
+  LOCAL_TRON_REQUEST,
+  LOCAL_TRON_SIGNED_TRANSACTION_HEX,
+  LOCAL_TRON_SIGNING_KEY,
+} from '@/lib/midnight/tron-sign-bidirectional-event.fixture'
 
 import { SignBidirectionalLifecycleTable } from './sign-bidirectional-lifecycle-table'
+import { WithMidnightConfig } from './with-midnight-config.fixture'
 
 const REQUEST = new Uint8Array(32).fill(0xaa)
 const CALLER = new Uint8Array(32).fill(0x11)
@@ -63,15 +75,15 @@ function notified(): InspectedSignBidirectionalLifecycle {
 }
 
 /**
- * {@link SIGNED_REQUEST}, notified with `inspection` and answered by the MPC's signature over it.
+ * {@link EVM_SIGNED_REQUEST}, notified with `inspection` and answered by the MPC's signature over it.
  */
 function signed(
   inspection: Parameters<typeof inspectedLifecycle>[1],
 ): InspectedSignBidirectionalLifecycle {
   const lifecycle = inspectedLifecycle(
     [
-      notificationEvent(1, SIGNED_REQUEST_ID, CALLER, 0),
-      responseEvent(2, SignetEventName.SignatureRespondedEvent, SIGNED_REQUEST_ID, 1),
+      notificationEvent(1, EVM_SIGNED_REQUEST_ID, CALLER, 0),
+      responseEvent(2, SignetEventName.SignatureRespondedEvent, EVM_SIGNED_REQUEST_ID, 1),
     ],
     inspection,
   )
@@ -79,36 +91,18 @@ function signed(
     ...lifecycle,
     signatureRespondedEvents: lifecycle.signatureRespondedEvents.map((event) => ({
       ...event,
-      record: SIGNED_REQUEST_MPC_RESPONSE,
+      record: EVM_SIGNED_REQUEST_MPC_RESPONSE,
     })),
   }
 }
 
-/** The root key that signed {@link SIGNED_REQUEST} and no EVM node or MPC output cache. */
-const SIGNED_REQUEST_CONFIG: MidnightNetworkConfig = {
-  mpcRootPublicKey: SIGNED_REQUEST_MPC_ROOT_KEY,
+/** The root key that signed {@link EVM_SIGNED_REQUEST}, and no EVM or Tron node or MPC output cache. */
+const EVM_SIGNED_REQUEST_CONFIG: MidnightNetworkConfig = {
+  mpcRootPublicKey: EVM_SIGNED_REQUEST_MPC_ROOT_KEY,
   ethereumMainnetRpcUrl: '',
   ethereumSepoliaRpcUrl: '',
   mpcOutputCacheUrl: '',
-}
-
-/**
- * Renders `children` once the selected network's configuration is `config`, so a valid signature
- * asks no node about its transaction unless `config` names one.
- */
-function WithConfig({ config, children }: { config: MidnightNetworkConfig; children: ReactNode }) {
-  const { config: current, setConfig } = useMidnight()
-  const configured =
-    current.mpcRootPublicKey === config.mpcRootPublicKey &&
-    current.ethereumMainnetRpcUrl === config.ethereumMainnetRpcUrl &&
-    current.ethereumSepoliaRpcUrl === config.ethereumSepoliaRpcUrl &&
-    current.mpcOutputCacheUrl === config.mpcOutputCacheUrl
-  useEffect(() => {
-    if (!configured) {
-      setConfig(config)
-    }
-  }, [configured, setConfig, config])
-  return configured ? children : null
+  tronNodeUrl: '',
 }
 
 interface RowsOptions {
@@ -122,7 +116,7 @@ function renderWithRows(
   lifecycles: readonly InspectedSignBidirectionalLifecycle[],
   {
     onExcludeCaller = () => undefined,
-    config = SIGNED_REQUEST_CONFIG,
+    config = EVM_SIGNED_REQUEST_CONFIG,
     service = null,
   }: RowsOptions = {},
 ) {
@@ -131,7 +125,7 @@ function renderWithRows(
       <ThemeProvider>
         <ExplorerApiProvider service={service}>
           <MidnightProvider>
-            <WithConfig config={config}>
+            <WithMidnightConfig config={config}>
               <TooltipProvider>
                 <SignBidirectionalLifecycleTable
                   lifecycles={lifecycles}
@@ -144,7 +138,7 @@ function renderWithRows(
                   onLoadMore={null}
                 />
               </TooltipProvider>
-            </WithConfig>
+            </WithMidnightConfig>
           </MidnightProvider>
         </ExplorerApiProvider>
       </ThemeProvider>
@@ -273,15 +267,65 @@ test('the filter button carries the number of active filters while there are any
   expect(screen.getByText('active filters').elements()).toHaveLength(0)
 })
 
+test('the destination cell names Ethereum, Tron, or nothing for a request whose record was not read', async () => {
+  const { lifecycles } = await createInMemoryExplorerService(explorerSeed).lifecycles(
+    MidnightNetwork.Preprod,
+  )
+  const seeded = (requestId: string) => {
+    const lifecycle = lifecycles.find((candidate) => candidate.requestId === requestId)
+    if (lifecycle === undefined) {
+      throw new Error(`expected the seed to hold ${requestId}`)
+    }
+    return lifecycle
+  }
+  const screen = await renderWithRows([
+    seeded(EXPLORER_SEED_CASES.completeRequestId),
+    seeded(EXPLORER_SEED_CASES.tronRequestId),
+    seeded(EXPLORER_SEED_CASES.notInspectedRequestId),
+  ])
+  await expect.element(screen.getByText('Tron', { exact: true })).toBeInTheDocument()
+  const column = [...document.querySelectorAll('thead tr:first-child > th')].findIndex(
+    (header) => header.textContent === 'Destination',
+  )
+  const cells = [...document.querySelectorAll('tbody tr')].map(
+    (row) => row.children[column]?.textContent,
+  )
+  expect(cells).toEqual(['Ethereum', 'Tron', ''])
+})
+
+test('a pending response explains the wait in the terms of its destination', async () => {
+  const screen = await renderWithRows([
+    { ...notified(), destination: 'evm' },
+    { ...notified(), destination: 'tron' },
+    { ...notified(), destination: null },
+  ])
+  const pending = screen.getByRole('button', { name: 'Pending' }).elements()
+  // Each row holds a pending signature and then a pending response.
+  expect(pending).toHaveLength(6)
+  for (const [index, explanation] of [
+    [1, 'which takes up to 15 minutes on an EVM chain.'],
+    [3, 'once the foreign transaction is solidified on Tron.'],
+    [5, 'once the foreign transaction is final on its destination chain, which can take minutes.'],
+  ] as const) {
+    const button = pending[index]
+    if (button === undefined) {
+      throw new Error(`expected a pending button at ${index}`)
+    }
+    await userEvent.hover(button)
+    await expect.element(screen.getByText(explanation, { exact: false })).toBeVisible()
+    await userEvent.unhover(button)
+  }
+})
+
 test('verifies a signature against the request the lifecycle carries', async () => {
   const screen = await renderWithRows([
-    signed({ callChains: [], request: SIGNED_REQUEST, requestCell: null }),
+    signed({ callChains: [], request: EVM_SIGNED_REQUEST, requestCell: null }),
   ])
   await expect.element(screen.getByText('EVM Txn Hash:')).toBeVisible()
   const text = screen.container.textContent
-  expect(text).toContain(`valid for key${truncateMiddle(SIGNED_REQUEST_SIGNING_KEY.publicKey)}`)
+  expect(text).toContain(`valid for key${truncateMiddle(EVM_SIGNED_REQUEST_SIGNING_KEY.publicKey)}`)
   expect(text).not.toContain('not valid for key')
-  expect(text).toContain(`EVM Txn Hash:${truncateMiddle(SIGNED_REQUEST_EVM_TRANSACTION_HASH)}`)
+  expect(text).toContain(`EVM Txn Hash:${truncateMiddle(EVM_SIGNED_REQUEST_TRANSACTION_HASH)}`)
 })
 
 test('a failed inspection leaves the signature unverified and says why', async () => {
@@ -325,10 +369,10 @@ test("reads the MPC output cache with the server's signer address", async () => 
   try {
     const lifecycle = inspectedLifecycle(
       [
-        notificationEvent(1, SIGNED_REQUEST_ID, SIGNED_REQUEST.sender.bytes, 0),
-        responseEvent(2, SignetEventName.RespondBidirectionalEvent, SIGNED_REQUEST_ID, 1),
+        notificationEvent(1, EVM_SIGNED_REQUEST_ID, EVM_SIGNED_REQUEST.sender.bytes, 0),
+        responseEvent(2, SignetEventName.RespondBidirectionalEvent, EVM_SIGNED_REQUEST_ID, 1),
       ],
-      { callChains: [], request: SIGNED_REQUEST, requestCell: null },
+      { callChains: [], request: EVM_SIGNED_REQUEST, requestCell: null },
     )
     await renderWithRows(
       [
@@ -336,14 +380,14 @@ test("reads the MPC output cache with the server's signer address", async () => 
           ...lifecycle,
           respondBidirectionalEvents: lifecycle.respondBidirectionalEvents.map((event) => ({
             ...event,
-            record: EXECUTED_TRUE_ATTESTATION,
+            record: EVM_SIGNED_REQUEST_EXECUTED_TRUE_ATTESTATION,
           })),
         },
       ],
       {
         config: {
-          ...SIGNED_REQUEST_CONFIG,
-          mpcRootPublicKey: FIXTURE_MPC_ROOT_KEY,
+          ...EVM_SIGNED_REQUEST_CONFIG,
+          mpcRootPublicKey: EVM_SIGNED_REQUEST_MPC_ROOT_KEY,
           mpcOutputCacheUrl: 'https://cache.example/v1/',
         },
         service,
@@ -352,8 +396,105 @@ test("reads the MPC output cache with the server's signer address", async () => 
     await expect
       .poll(() => requested)
       .toContain(
-        `https://cache.example/v1/${DEFAULT_MIDNIGHT_NETWORK}/${serverSigner}/${bytesToHex(SIGNED_REQUEST_ID)}.bin`,
+        `https://cache.example/v1/${DEFAULT_MIDNIGHT_NETWORK}/${serverSigner}/${bytesToHex(EVM_SIGNED_REQUEST_ID)}.bin`,
       )
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+/** The stack's Tron lifecycle, checked under the stack's MPC key against the Tron node at `nodeUrl`. */
+async function renderLocalTronLifecycle(nodeUrl: string) {
+  return renderWithRows([lifecycleFromWire(LOCAL_TRON_LIFECYCLE_WIRE)], {
+    config: {
+      ...EVM_SIGNED_REQUEST_CONFIG,
+      mpcRootPublicKey: LOCAL_MPC_SECP256K1_PUBLIC_KEY_HEX,
+      tronNodeUrl: nodeUrl,
+    },
+  })
+}
+
+/**
+ * Answers the solidity routes of a Tron node at `nodeUrl` as java-tron does: the newest solidified
+ * block at `headTime`, and `receiptBody` for every receipt.
+ */
+function stubTronNode(nodeUrl: string, headTime: bigint, receiptBody: string): void {
+  vi.stubGlobal('fetch', (url: string) => {
+    if (url === `${nodeUrl}/walletsolidity/getnowblock`) {
+      return Promise.resolve(
+        Response.json({
+          blockID: `0000000000000032${'ab'.repeat(24)}`,
+          block_header: { raw_data: { number: 50, timestamp: Number(headTime) } },
+        }),
+      )
+    }
+    if (url === `${nodeUrl}/walletsolidity/gettransactioninfobyid`) {
+      return Promise.resolve(new Response(receiptBody))
+    }
+    return Promise.resolve(new Response('', { status: 404 }))
+  })
+}
+
+const LOCAL_TRON_EXPIRATION = LOCAL_TRON_REQUEST.txParams.expiration
+
+test('the stack`s Tron lifecycle passes every check, its output read from the Tron receipt', async () => {
+  const nodeUrl = 'https://tron-succeeded.example'
+  stubTronNode(nodeUrl, LOCAL_TRON_EXPIRATION - 1n, LOCAL_TRON_SOLIDIFIED_RECEIPT_BODY)
+  try {
+    const screen = await renderLocalTronLifecycle(nodeUrl)
+    await expect.element(screen.getByText('Success', { exact: true })).toBeVisible()
+    await expect
+      .element(screen.getByText(/the solidified receipt of the transaction on the Tron node/u))
+      .toBeVisible()
+    const text = screen.container.textContent
+    expect(text).toContain(`valid for key${truncateMiddle(LOCAL_TRON_SIGNING_KEY.publicKey)}`)
+    expect(text).not.toContain('not valid for key')
+    expect(text).toContain(`Tron Txn ID:${truncateMiddle(LOCAL_TRON_TRANSACTION_ID)}`)
+    expect(text).toContain(truncateMiddle(LOCAL_TRON_SIGNED_TRANSACTION_HEX))
+    expect(text).toContain('valid for response key')
+    expect(text).not.toContain('not valid for response key')
+    expect(text).toContain('The MPC attests that the foreign transaction executed')
+    expect(
+      screen.container
+        .querySelector('a[aria-label="Open transaction on Tronscan"]')
+        ?.getAttribute('href'),
+    ).toBe(`https://nile.tronscan.org/#/transaction/${LOCAL_TRON_TRANSACTION_ID}`)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+test('a failed Tron transaction shows as failed, and its receipt yields no output', async () => {
+  const nodeUrl = 'https://tron-failed.example'
+  stubTronNode(
+    nodeUrl,
+    LOCAL_TRON_EXPIRATION - 1n,
+    LOCAL_TRON_SOLIDIFIED_RECEIPT_BODY.replace('"result": "SUCCESS"', '"result": "REVERT"'),
+  )
+  try {
+    const screen = await renderLocalTronLifecycle(nodeUrl)
+    await expect.element(screen.getByText('Failed', { exact: true })).toBeVisible()
+    await expect
+      .element(
+        screen.getByText(
+          'the output from the solidified receipt of the transaction on the Tron node is not the attested one',
+        ),
+      )
+      .toBeVisible()
+    expect(screen.container.textContent).toContain('the receipt yields no output')
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+test('a Tron transaction in no solidified block past its expiration shows as expired', async () => {
+  const nodeUrl = 'https://tron-expired.example'
+  stubTronNode(nodeUrl, LOCAL_TRON_EXPIRATION + 1n, '{}')
+  try {
+    const screen = await renderLocalTronLifecycle(nodeUrl)
+    await expect.element(screen.getByText('expired in no solidified block')).toBeVisible()
+    await expect.element(screen.getByText('attested bytes not obtained')).toBeVisible()
+    expect(screen.container.textContent).toContain('the Tron node gave no receipt')
   } finally {
     vi.unstubAllGlobals()
   }

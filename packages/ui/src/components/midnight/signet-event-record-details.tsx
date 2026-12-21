@@ -88,13 +88,13 @@ export function RespondBidirectionalEventDetails({
       <RequestIdLine requestId={record.requestId} />
       <DetailLine
         label="Target Block"
-        info="Height of the finalised target-chain block holding the transaction the verdict describes: the requested one, or for an unviable verdict the one that used its nonce."
+        info="Height of the finalised target-chain block that settled the verdict: the one holding the requested transaction, or for an unviable verdict on an EVM chain the one holding the transaction that used its nonce, and on Tron one whose time is past its expiration."
       >
         <span className="tabular-nums">{record.blockHeight.toString()}</span>
       </DetailLine>
       <DetailLine
         label="Output Kind"
-        info="The MPC's verdict on the execution. Executed: finalised and succeeded. Failed: finalised and reverted. Unviable: another finalised transaction took the nonce."
+        info="The MPC's verdict on the execution. Executed: finalised and succeeded. Failed: finalised and reverted. Unviable: it can never execute, as another finalised transaction took its nonce on an EVM chain, or its expiration passed in no finalised block on Tron."
       >
         {OUTPUT_KIND_LABELS[record.outputKind]}
       </DetailLine>

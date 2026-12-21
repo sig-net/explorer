@@ -7,16 +7,19 @@ import type { ExplorerDatabase, NoTables } from './database.ts'
 import { networkSchemaName } from './schema.ts'
 
 /**
- * Brings the schema of `network` up to the newest migration: makes the schema when it is missing,
- * then applies each migration it has not recorded, in name order, each in its own transaction.
- * Processes that call it together apply each migration once.
+ * Brings the schema of `network` up to the newest migration, or to the migration named `through`:
+ * makes the schema when it is missing, then applies each migration it has not recorded, in name
+ * order, each in its own transaction. Processes that call it together apply each migration once.
+ *
+ * @throws {Error} When `through` names no migration.
  */
 export async function migrateNetworkSchema(
   db: ExplorerDatabase,
   network: MidnightNetwork,
+  through?: string,
 ): Promise<void> {
   const schema = networkSchemaName(network)
-  const migrations = await readMigrations()
+  const migrations = migrationsThrough(await readMigrations(), through)
   await withAdvisoryLock(db, TRIGRAM_EXTENSION, async (connection) => {
     await sql`CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public`.execute(connection)
   })
@@ -66,6 +69,17 @@ const TRIGRAM_EXTENSION = 'extension pg_trgm'
 interface Migration {
   readonly name: string
   readonly statements: string
+}
+
+function migrationsThrough(migrations: Migration[], through: string | undefined): Migration[] {
+  if (through === undefined) {
+    return migrations
+  }
+  const last = migrations.findIndex((migration) => migration.name === through)
+  if (last === -1) {
+    throw new Error(`no migration is named ${through}`)
+  }
+  return migrations.slice(0, last + 1)
 }
 
 async function readMigrations(): Promise<Migration[]> {

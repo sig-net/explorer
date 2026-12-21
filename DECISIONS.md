@@ -51,6 +51,25 @@ transaction could get wrong. The service's tests hold each count under 500 ms at
 This would change if those counts grew past what a page can afford, at which point a totals row
 maintained by the ingest becomes worth its risk.
 
+Each `requests` row carries `destination`, the chain its request targets (`evm`, `tron` or null),
+which the destination filter of the list reads and which an index on `(destination,
+first_event_id)` serves. One SQL function of each network's schema, `request_destination`, made by
+the migration `0002_request_destination.sql`, holds the rule: the tag atom of the request cell of
+the first sign bidirectional event, by event id, whose stored inspection entry holds a cell of a tag
+the API's decoder reads, `evm` for an empty or `00` atom and `tron` for `01`, and null when no event
+has one. A cell of another tag is passed over, as the API passes over a record it cannot decode. The
+ingest writes the column with it in the statement that writes the row, the migration fills the rows
+stored before it with it, and `reinspect-network` rewrites a row whose column disagrees with it.
+
+Why a database function: the migration that fills the stored rows can only run SQL, and a second
+copy of the rule in application code would drift from the first. Why the rule reads the tag, never
+the decoded record: the ingest stores a cell only after the decoder accepts it, so the tag and the
+decoded record agree on every stored cell. Why a column: the list is paged by the database, so a
+filter that is not a column would filter one page.
+
+This would change if the ingest stored cells the decoder refuses, at which point the rule would
+name a destination for a request whose record the API serves as a failed inspection.
+
 ## The processed block moves in the transaction that stores its data
 
 Each network has one `ingest_state` row whose cursor says that every event up to block N is
@@ -76,7 +95,9 @@ This would change only if the store stopped being transactional.
 The ingest never deletes or rewrites an event, a transaction, a request or a caller. The one
 removal is the operator's wipe of a whole network. A `requests` row is recomputed from the stored
 events of its request id inside the transaction that stores them, and a page that meets a
-`requests` row with no event fails: the service hides nothing.
+`requests` row with no event fails: the service hides nothing. The one writer that rewrites a
+stored row is the operator's `reinspect-network`, which rewrites a transaction's inspection and
+recomputes the `requests` rows of its events, and adds or removes nothing.
 
 Why: `request_callers` does not record which event named a caller, and its foreign key has no
 `ON DELETE`. Both matter only to a writer that removes events, and there is none. A `requests` row
@@ -94,6 +115,22 @@ with every such event, and stores the result as JSON in `transactions.inspection
 `{ callChains, requests: { "<event id>": { cell } or { failed } } }`, or `{ failed }` for the whole
 transaction. It also stores the raw transaction bytes beside it. A transaction with no sign
 bidirectional event is stored with neither. The browser loads no Midnight ledger WebAssembly.
+
+A notification's request cell comes from the transaction first: the record the caller's transcript
+inserts at the notified requests path under the request id. A caller may record a request in one
+transaction and notify it in a later one, as the Tron vault does, and then the notifying
+transaction's transcript holds no cell. For each such notification the ingest reads the caller's
+public state as the notifying transaction left it, once per transaction and caller, and takes the
+cell the map at the notified path holds under the request id, as the MPC reads it. A state that
+holds no entry there leaves the cell null. A state the reader cannot read fails that event's entry
+alone. A notification whose entry already failed, or a transaction whose whole inspection failed,
+gets no state read. The stored inspection does not say which of the two a cell came from, and the
+cell from the state passes the same checks before it is stored.
+
+The state's bytes are not stored: the local Tron vault's state after its notifying transaction is
+48,367 bytes against 12,607 bytes of that raw transaction, and the indexer keeps it. The indexer
+documents a contract action's state as the state at the end of the action's block, so a record that
+a later transaction of the same block removes reads as absent and the cell stays null.
 
 Why inspect on the server: the raw transaction comes from the indexer, which no browser can reach,
 and the inspection of a finalised transaction never changes. Why keep the raw bytes: every stored
@@ -128,7 +165,7 @@ decoder fix would mean reading the transactions from the indexer again.
 The API is read only, under `/v1`: the networks with their configuration and sync state, a page of
 lifecycles, one lifecycle by request id, and the callers of a network. An event crosses the wire as
 its raw payload, and the browser decodes it with the SDK. The request record crosses the wire as the
-cell the transcript wrote, `{ value: [hex of each atom], alignment }`, and the browser decodes it
+stored cell, `{ value: [hex of each atom], alignment }`, and the browser decodes it
 with the SDK's `decodeEvmType2SignBidirectionalEvent`. The api package's domain inspection keeps
 that cell beside the record decoded from it, so that a service holding domain lifecycles can
 emit the cell again.
@@ -171,8 +208,10 @@ A poll of a caught-up network sends 9 requests to the indexer when the new block
 bidirectional event. The cycle that stores them sends 6: the genesis block, the block at the
 cursor, the tip, the block the cursor moves to, and one page of events for each of the two
 contracts. The cycle that follows at once sends the first 3 again and finds nothing to read. Each
-transaction that emitted a sign bidirectional event adds one request for its raw bytes. Measured on
-preprod, against Blockfrost's indexer, at the default interval of 30 seconds, that was 63 requests in 7 polls over 195 seconds,
+transaction that emitted a sign bidirectional event adds one request for its raw bytes, and one
+more for each caller whose notified cell its transcript does not hold, to read that caller's
+state. Measured on preprod, against Blockfrost's indexer, at the default interval of 30 seconds,
+that was 63 requests in 7 polls over 195 seconds,
 and in a second run 114 requests in 320 seconds: about 28,000 to 31,000 requests a day. The daily
 quota of the Nexus plan is not known. If it proves smaller than that, the interval goes up.
 
@@ -196,6 +235,38 @@ variable is corrected would erase it all the same, which is why a corrected conf
 stop too.
 
 This would change if networks were reset so often that an operator's step became the bottleneck.
+
+## An operator inspects a network's stored transactions again
+
+`node packages/backend/src/main.ts reinspect-network <network>` is a short process that reads the
+backend's environment, migrates the schema of a configured network, and inspects again, oldest
+first, each stored transaction that holds raw bytes, with its stored sign bidirectional events. A
+notification whose transaction holds no request cell is completed from its caller's state, read
+from the indexer as the ingest reads it. Each transaction is written in a database transaction of
+its own, which rewrites its inspection and recomputes the `requests` rows of the request ids its
+events declare. Where the new inspection gives a notification a null cell and the stored one holds
+a cell, the stored cell stays. A new cell and a new failure replace what is stored. The process
+prints how many transactions it inspected, how many it changed and how many notifications are left
+with a null cell, and exits 0. A caller's state the indexer answers that it does not serve (no
+such transaction, or a null state) leaves that notification's cell null, counted among them, and
+the run goes on. A source that fails to answer exits 1 and leaves the transactions already
+rewritten as they are, and the command is run again. A network the configuration does not name
+exits 1 and opens nothing. It is a command line of the process alone: no HTTP route triggers it.
+
+Its database transaction first locks the `ingest_state` row with `SELECT ... FOR UPDATE`, the row
+an ingest cycle's storing transaction locks first. A cycle and a run then never recompute the same
+`requests` row from snapshots that each miss the other's commit, which would put back a count or a
+destination the other had changed, so the command is safe beside a running backend.
+
+Why: a request stored before the backend could read it (a Tron request, before the backend knew
+Tron) is repaired with no wipe and no reindex. A cell read from a contract's state cannot be read
+again once the indexer no longer serves that state, and a stored cell passed the decoder when it
+was stored, so a run never loses one. An indexer that has dropped the state of one old transaction would
+otherwise stop every run at that transaction, and no newer one would ever be inspected again. The
+ingest fails its cycle on the same answer, since it reads the state of a transaction the indexer has
+just served.
+
+This would change if inspections were versioned and the ingest repaired old ones by itself.
 
 ## No URL credential leaves the server
 
@@ -257,17 +328,57 @@ traffic moves to a healthy pod.
 ## What stays in the browser
 
 The browser keeps what needs no Midnight node or indexer: the signature check, the attestation
-check, EVM transaction status, EVM tracing and the MPC output cache. Contract addresses, the source
+check, EVM transaction status, EVM tracing, the Tron transaction status and receipt read from a
+Tron node's solidity API, and the MPC output cache. Contract addresses, the source
 URL and the start block are server configuration, shown in the UI read only. The request list loads
-50 lifecycles, and "Load more" loads the next 50. Search and caller exclusion are answered by the
-backend, Refresh reads the first page again, and a linked request is read by its id. A developer on
-a local `undeployed` stack runs the backend locally.
+50 lifecycles, and "Load more" loads the next 50. Search, caller exclusion and the destination
+filter are answered by the backend, Refresh reads the first page again, and a linked request is read
+by its id. The excluded callers and the destination live in the address bar, so a link shares the
+filtered list. A developer on a local `undeployed` stack runs the backend locally.
 
-Why: no public Midnight node or indexer serves a browser, while EVM endpoints still do. The browser
+Why: no public Midnight node or indexer serves a browser, while EVM endpoints and TronGrid's Tron
+nodes still do. The browser
 does not hold the whole history, which at preprod's rate is about 500,000 requests and 1.5 million
 events a year (about 1,400 requests and 4,200 events a day over 3.6 days of preprod, one sample).
 
-This would change if the EVM checks also lost their browser-reachable endpoints.
+This would change if the EVM or Tron checks also lost their browser-reachable endpoints.
+
+## The Tron node is chosen by the Midnight network
+
+The browser reads a Tron request's transaction from the Tron node configured for the selected
+Midnight network: TronGrid's (`https://api.trongrid.io`) for mainnet, Nile's TronGrid
+(`https://nile.trongrid.io`) for preview and preprod, and for `undeployed` the node
+`VITE_MIDNIGHT_UNDEPLOYED_TRON_NODE_URL` names, or none. Each network's
+`VITE_MIDNIGHT_<NETWORK>_TRON_NODE_URL` replaces its default, and the configuration popover edits it
+in the page. With no Tron node, the status line and the receipt read say that no Tron node is
+configured. Tronscan links follow the same choice: `tronscan.org` on mainnet, `nile.tronscan.org`
+on every other network.
+
+A request's destination, in the list's cell and its filter, is a chain, Ethereum or Tron, and
+Ethereum covers mainnet and Sepolia alike.
+
+Why: a Tron request names no Tron network, since every one carries `tron:728126428`, so the request
+cannot say which node to ask. The deployed Tron vaults on preview and preprod run against Nile. A
+destination that cannot name a Tron network compares the two destinations as chains.
+
+This would change if a Tron request named its Tron network, at which point the node would follow
+the request.
+
+## A Tron transaction is read at the finality the MPC attests from
+
+The browser reads a Tron transaction from its node's solidity API alone. A solidified receipt gives
+success or failure with its block. With no receipt, the request's expiration is compared with the
+time of the node's newest solidified block: before it, the transaction is in no solidified block
+yet, and at or past it, the transaction has expired and can never land. There is no pending state,
+and the browser's clock decides nothing. The explorer shows the signed transaction as hex to copy
+and offers no broadcast.
+
+Why: the MPC attests a Tron request unviable by the time of the finalised Tron block, so reading the
+same clock never contradicts its attestation. The EVM panel links to Etherscan's own broadcast page
+with the transaction filled in, and Tronscan has no page that takes a signed transaction in its
+address.
+
+This would change if Tronscan gained such a page, which the Tron panel would then link to.
 
 ## Tests run against a real PostgreSQL
 

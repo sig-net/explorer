@@ -146,9 +146,9 @@ async function readLifecyclePage(
   if (viewRows.length !== page.length) {
     throw new Error('the lifecycle view lost a request the page chose')
   }
-  const totals = await countRequests(transaction, { fragment: '', excludeCallers: [] })
+  const totals = await countRequests(transaction, NO_FILTER)
   const matchingCounts =
-    query.fragment === '' && query.excludeCallers.length === 0
+    query.fragment === '' && query.excludeCallers.length === 0 && query.destination === null
       ? totals
       : await countRequests(transaction, query)
   const { totalEvents } = await transaction
@@ -165,7 +165,9 @@ async function readLifecyclePage(
   }
 }
 
-type RequestsFilter = Pick<ResolvedLifecyclesQuery, 'fragment' | 'excludeCallers'>
+type RequestsFilter = Pick<ResolvedLifecyclesQuery, 'fragment' | 'excludeCallers' | 'destination'>
+
+const NO_FILTER: RequestsFilter = { fragment: '', excludeCallers: [], destination: null }
 
 /** The requests that match `filter` and the events they group, by the count columns. */
 async function countRequests(
@@ -234,6 +236,9 @@ function matching(
       ),
     )
   }
+  if (filter.destination !== null) {
+    conditions.push(eb('requests.destination', '=', filter.destination))
+  }
   return eb.and(conditions)
 }
 
@@ -241,6 +246,7 @@ function lifecycleOfRow(row: Selectable<LifecycleView>): InspectedSignBidirectio
   const wire = lifecycleWireSchema.parse({
     requestId: row.request_id,
     firstEventId: row.first_event_id,
+    destination: row.destination,
     events: row.events,
   })
   try {

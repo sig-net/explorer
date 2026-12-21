@@ -42,8 +42,8 @@ and why the system is built as it is in `DECISIONS.md`.
   Apply related edits atomically and invalidate only affected sessions. Browser input cannot
   redefine server funding authority or privileged configuration.
 - The UI reads Midnight data from the backend alone, through the client of `packages/api`. It never
-  reads an indexer or a node. Browser code calls EVM RPC nodes and the MPC output cache only for
-  the checks it runs itself.
+  reads an indexer or a node. Browser code calls EVM RPC nodes, Tron nodes and the MPC output cache
+  only for the checks it runs itself.
 - No API response and no log line carries a URL's query string or credentials: an indexer URL
   holds a secret token there. Cut every text that may hold a URL with `textWithoutUrlCredentials`
   of `packages/api` before it leaves the server.

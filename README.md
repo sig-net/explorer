@@ -11,8 +11,8 @@ The explorer is three parts.
 - **The UI** is a React single-page application, served as static files from GitHub Pages or from
   its own image. It reads Midnight data from the backend alone, through the backend's HTTP API,
   whose URL it takes from `VITE_EXPLORER_API_URL` at build or start time. It checks signatures
-  and attestations itself, and asks EVM RPC nodes and the MPC's output cache directly from the
-  browser for what those checks need.
+  and attestations itself, and asks EVM RPC nodes, Tron nodes and the MPC's output cache directly
+  from the browser for what those checks need.
 - **The backend** is a Node process. For each configured Midnight network it reads the Signet
   contracts' events from an indexer (Nexus's, on preprod), inspects the transaction behind
   each request, and stores everything in PostgreSQL. It serves what it stored to the UI as
@@ -112,6 +112,73 @@ yarn dev:ui
 The page lists the requests stored so far and says how far the backend has indexed. Every variable
 the backend reads is in [packages/backend/README.md](packages/backend/README.md), and every variable
 the UI reads in [packages/ui/README.md](packages/ui/README.md).
+
+## Running it locally against a local stack
+
+The [Midnight examples](https://github.com/sig-net/midnight-examples) run a whole `undeployed`
+network in Docker: a Midnight node, its indexer and a proof server, a local Tron node, a local EVM
+chain and a fakenet MPC that signs, attests and fills an output cache. Their setup deploys the
+Signet signer and responder and the vaults. With a Tron vault and an ERC20 vault deployed on one
+stack, the explorer lists the requests of both, each with its destination, and checks them against
+the stack's own chains. The stack publishes on the host:
+
+| Service                    | URL                                    |
+| -------------------------- | -------------------------------------- |
+| The indexer                | `http://127.0.0.1:8088/api/v4/graphql` |
+| The Tron node              | `http://127.0.0.1:9090`                |
+| The EVM chain              | `http://127.0.0.1:8545`                |
+| The fakenet's output cache | `http://127.0.0.1:3040/v1/fakenet`     |
+
+Every stack generates its contracts and its MPC key afresh. The examples' `.env` names them:
+`MIDNIGHT_SIGNER_CONTRACT_ADDRESS`, `MIDNIGHT_RESPONDER_CONTRACT_ADDRESS` and
+`MPC_SECP256K1_PUBKEY`.
+
+Start PostgreSQL with `yarn db:up` as above, and write the backend's configuration to
+`packages/backend/.env.local`. The stack's chain starts at block 0:
+
+```dotenv
+EXPLORER_DATABASE_URL=postgres://explorer:explorer@127.0.0.1:5432/explorer
+EXPLORER_HOST=127.0.0.1
+EXPLORER_CORS_ORIGINS=http://localhost:5173
+EXPLORER_MIDNIGHT_NETWORKS=undeployed
+EXPLORER_MIDNIGHT_UNDEPLOYED_INDEXER_URL=http://127.0.0.1:8088/api/v4/graphql
+EXPLORER_MIDNIGHT_UNDEPLOYED_SIGNER_CONTRACT_ADDRESS=<MIDNIGHT_SIGNER_CONTRACT_ADDRESS>
+EXPLORER_MIDNIGHT_UNDEPLOYED_RESPONDER_CONTRACT_ADDRESS=<MIDNIGHT_RESPONDER_CONTRACT_ADDRESS>
+EXPLORER_MIDNIGHT_UNDEPLOYED_START_BLOCK=0
+```
+
+Start the backend with `yarn dev:backend`. It logs `stored blocks` for each range and `caught up`
+once it has read to the indexer's tip.
+
+Write the UI's configuration to `packages/ui/.env.local`:
+
+```dotenv
+VITE_EXPLORER_API_URL=http://127.0.0.1:8080
+VITE_MIDNIGHT_DEFAULT_NETWORK=undeployed
+VITE_MIDNIGHT_UNDEPLOYED_MPC_ROOT_PUBLIC_KEY=<MPC_SECP256K1_PUBKEY>
+VITE_MIDNIGHT_UNDEPLOYED_MPC_OUTPUT_CACHE_URL=http://127.0.0.1:3040/v1/fakenet
+VITE_MIDNIGHT_UNDEPLOYED_TRON_NODE_URL=http://127.0.0.1:9090
+VITE_MIDNIGHT_ETHEREUM_SEPOLIA_RPC_URL=http://127.0.0.1:8545
+```
+
+The UI picks an EVM node by the chain id a request names, and the stack's EVM chain answers with
+Sepolia's chain id, 11155111, so its URL goes under the Sepolia variable. A Tron request names no
+Tron network, so the Tron node is the one configured for the `undeployed` network.
+
+Start the UI with `yarn dev:ui` and open <http://localhost:5173/>. The list shows each request's
+destination, Ethereum or Tron, and the filter panel narrows the list to one of them.
+
+A backend that stored requests before it could read them all (an older version, or one that ran
+before a fix to its decoder) repairs them in place with its reinspect command, which takes the
+backend's env file:
+
+```bash
+node --env-file=packages/backend/.env.local packages/backend/src/main.ts reinspect-network undeployed
+```
+
+It prints how many stored transactions it inspected, how many it changed and how many notifications
+are left with no request record, and a second run changes nothing.
+[packages/backend/README.md](packages/backend/README.md) describes it in full.
 
 ## Tests
 

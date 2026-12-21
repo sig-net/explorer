@@ -16,6 +16,19 @@ export interface MidnightSource {
   eventsIn(range: SourceBlockRange): Promise<SourceSignetEvent[]>
   /** The bytes of the transaction with `hash`. */
   rawTransaction(hash: string): Promise<string>
+  /**
+   * The serialised public state of `contractAddress` as the last action of the transaction with
+   * `transactionHash` on that contract left it, or null when the transaction holds no action on it.
+   *
+   * @throws {UnservedContractStateError} When the source answers but holds no such transaction, or
+   *   serves no state for that action.
+   */
+  contractStateAfter(transactionHash: string, contractAddress: string): Promise<string | null>
+}
+
+/** How {@link MidnightSource.contractStateAfter} rejects when the source holds no state to serve. */
+export class UnservedContractStateError extends Error {
+  override readonly name = 'UnservedContractStateError'
 }
 
 export interface SourceBlockId {

@@ -1,4 +1,4 @@
-import type { InspectedSignBidirectionalLifecycle } from '@sig-net/explorer-api'
+import type { InspectedSignBidirectionalLifecycle, RequestDestination } from '@sig-net/explorer-api'
 import { useRouter } from '@tanstack/react-router'
 import { ChevronDown, ChevronUp, EyeOff, Link, ListFilter } from 'lucide-react'
 import { type ReactNode, useId, useState } from 'react'
@@ -36,280 +36,8 @@ import {
 import { Toggle } from '@/components/ui/toggle'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatDuration, formatLocalTimestamp } from '@/lib/format'
+import { REQUEST_DESTINATION_LABELS } from '@/lib/midnight/request-destination'
 import { signBidirectionalLifecycleDurationMs } from '@/lib/midnight/sign-bidirectional-lifecycle'
-
-/** Entries shown in one cell before the rest collapse into an ellipsis. */
-const MAX_STACKED = 3
-
-function Stacked({ children }: { children: readonly ReactNode[] }) {
-  return (
-    <div className="flex flex-col gap-1">
-      {children.slice(0, MAX_STACKED)}
-      {children.length > MAX_STACKED && (
-        <span aria-label={`${String(children.length - MAX_STACKED)} more`}>...</span>
-      )}
-    </div>
-  )
-}
-
-/** Block times, each followed by how long after `since` it is when `since` is given. */
-function Timestamps({ dates, since }: { dates: readonly Date[]; since?: Date }) {
-  return (
-    <Stacked>
-      {dates.map((date, index) => (
-        <span key={index} className="tabular-nums">
-          {formatLocalTimestamp(date)}
-          {since !== undefined && (
-            <span className="text-muted-foreground">
-              {' '}
-              ({formatDuration(date.getTime() - since.getTime())})
-            </span>
-          )}
-        </span>
-      ))}
-    </Stacked>
-  )
-}
-
-const MISSING_NOTIFICATION_EXPLANATION =
-  "No Sign Bidirectional Event on the configured Signet signer declares this request id, so the request's time, caller and record are unknown. The responses answer a request the MPC saw elsewhere: notified on another Signet signer, or never notified at all."
-
-/** The cell content of a lifecycle that holds responses and no request notification. */
-function WithoutNotification({ children }: { children: ReactNode }) {
-  return (
-    <span className="text-muted-foreground inline-flex items-center gap-1">
-      {children}
-      <InfoTooltip label="About the missing notification">
-        {MISSING_NOTIFICATION_EXPLANATION}
-      </InfoTooltip>
-    </span>
-  )
-}
-
-/** Mounted only while its row is expanded, as its checks read the MPC cache and EVM nodes. */
-function LifecycleDetails({ lifecycle }: { lifecycle: InspectedSignBidirectionalLifecycle }) {
-  const { signBidirectionalEvents, signatureRespondedEvents, respondBidirectionalEvents } =
-    lifecycle
-  const { validSignatureResponseIds, attestationChecks } = useLifecycleVerification(lifecycle)
-  const validAttestationIds =
-    attestationChecks.status === 'checked'
-      ? new Set(
-          [...attestationChecks.checks]
-            .filter(([, { status }]) => status === 'valid')
-            .map(([id]) => id),
-        )
-      : undefined
-  return (
-    <div className="grid grid-cols-3 divide-x">
-      <SignetEventsSection
-        heading="Sign Bidirectional Notification"
-        events={signBidirectionalEvents}
-        empty={<p className="text-muted-foreground">{MISSING_NOTIFICATION_EXPLANATION}</p>}
-        renderRecord={(event) => (
-          <>
-            <SignBidirectionalNotificationDetails record={event.record} />
-            <Separator />
-            <SignBidirectionalTransactionDetails event={event} />
-          </>
-        )}
-      />
-      <SignetEventsSection
-        heading="Signature Responded Event"
-        events={signatureRespondedEvents}
-        successfulEventIds={validSignatureResponseIds}
-        renderRecord={(event) => (
-          <>
-            <SignatureRespondedEventDetails record={event.record} />
-            <Separator />
-            <SignatureCheck notifications={signBidirectionalEvents} response={event.record} />
-          </>
-        )}
-      />
-      <SignetEventsSection
-        heading="Respond Bidirectional Event"
-        events={respondBidirectionalEvents}
-        successfulEventIds={validAttestationIds}
-        renderRecord={(event) => (
-          <>
-            <RespondBidirectionalEventDetails record={event.record} />
-            <Separator />
-            <AttestationCheck checks={attestationChecks} eventId={event.source.id} />
-          </>
-        )}
-      />
-    </div>
-  )
-}
-
-/** Hands `caller` to `onHide`, with the tooltip saying what that does. */
-function HideCallerButton({
-  caller,
-  onHide,
-}: {
-  caller: string
-  onHide: (caller: string) => void
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={HIDE_CALLER_TEXT}
-            onClick={() => onHide(caller)}
-          />
-        }
-      >
-        <EyeOff />
-      </TooltipTrigger>
-      <TooltipContent>{HIDE_CALLER_TEXT}</TooltipContent>
-    </Tooltip>
-  )
-}
-
-const HIDE_CALLER_TEXT = 'Hide all requests from this caller'
-
-function LifecycleRow({
-  lifecycle,
-  expandedByDefault,
-  onExcludeCaller,
-}: {
-  lifecycle: InspectedSignBidirectionalLifecycle
-  expandedByDefault: boolean
-  onExcludeCaller: (caller: string) => void
-}) {
-  const { signBidirectionalEvents, signatureRespondedEvents, respondBidirectionalEvents } =
-    lifecycle
-  const durationMs = signBidirectionalLifecycleDurationMs(lifecycle)
-  const requestedAt = signBidirectionalEvents[0]?.source.blockTimestamp
-  // Null until the row is toggled by hand. A toggled row keeps that choice, and an untouched one
-  // follows the default as it changes.
-  const [toggled, setToggled] = useState<boolean | null>(null)
-  const expanded = toggled ?? expandedByDefault
-  const detailsId = useId()
-  const router = useRouter()
-  const { network } = useMidnight()
-  // The public href carries the base path the app is served under.
-  const requestUrl = new URL(
-    router.buildLocation({
-      to: '/midnight/explorer',
-      search: { networkId: network, requestId: lifecycle.requestId },
-    }).publicHref,
-    window.location.origin,
-  ).href
-  return (
-    <>
-      <TableRow className="[&>td]:align-top">
-        <TableCell>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={expanded ? 'Collapse event details' : 'Expand event details'}
-            aria-expanded={expanded}
-            aria-controls={detailsId}
-            onClick={() => setToggled(!expanded)}
-          >
-            {expanded ? <ChevronUp /> : <ChevronDown />}
-          </Button>
-        </TableCell>
-        <TableCell>
-          {signBidirectionalEvents.length === 0 ? (
-            <WithoutNotification>no notification</WithoutNotification>
-          ) : (
-            <Timestamps
-              dates={signBidirectionalEvents.map((event) => event.source.blockTimestamp)}
-            />
-          )}
-        </TableCell>
-        <TableCell>
-          <span className="inline-flex items-center gap-1">
-            <CopyableHex value={lifecycle.requestId} label="request id" />
-            <CopyButton
-              value={requestUrl}
-              label="link to this request"
-              icon={<Link />}
-              tooltip="Copy a link to share this request"
-            />
-            <ExternalLinkButton href={requestUrl} label="Open this request in a new tab" />
-          </span>
-        </TableCell>
-        <TableCell>
-          {signBidirectionalEvents.length === 0 ? (
-            <WithoutNotification>unknown</WithoutNotification>
-          ) : (
-            <Stacked>
-              {signBidirectionalEvents.map((event) => (
-                <span key={event.source.id} className="inline-flex items-center gap-1">
-                  <CopyableHex value={event.record.callerAddress} label="caller address" />
-                  <HideCallerButton caller={event.record.callerAddress} onHide={onExcludeCaller} />
-                </span>
-              ))}
-            </Stacked>
-          )}
-        </TableCell>
-        <TableCell>Bidirectional</TableCell>
-        <TableCell>
-          {signatureRespondedEvents.length === 0 ? (
-            <PendingIcon tooltip="Waiting for the MPC to provide the signature" />
-          ) : (
-            <Timestamps
-              dates={signatureRespondedEvents.map((event) => event.source.blockTimestamp)}
-              since={requestedAt}
-            />
-          )}
-        </TableCell>
-        <TableCell>
-          {respondBidirectionalEvents.length === 0 ? (
-            <PendingIcon tooltip="Waiting for the MPC to attest the response. An attestation is only expected once the foreign transaction is finalised, which takes up to 15 minutes on an EVM chain." />
-          ) : (
-            <Timestamps
-              dates={respondBidirectionalEvents.map((event) => event.source.blockTimestamp)}
-            />
-          )}
-        </TableCell>
-        <TableCell>
-          {signBidirectionalEvents.length === 0 ? (
-            <WithoutNotification>unknown</WithoutNotification>
-          ) : durationMs === null ? (
-            <PendingIcon />
-          ) : (
-            formatDuration(durationMs)
-          )}
-        </TableCell>
-        <TableCell />
-      </TableRow>
-      {expanded && (
-        <TableRow id={detailsId} className="hover:bg-transparent">
-          <TableCell colSpan={COLUMN_COUNT} className="p-0 whitespace-normal">
-            <LifecycleDetails lifecycle={lifecycle} />
-          </TableCell>
-        </TableRow>
-      )}
-    </>
-  )
-}
-
-const COLUMNS = [
-  'Requested at',
-  'Request Id',
-  'Caller',
-  'Type',
-  'Signature',
-  'Response',
-  'Duration',
-] as const
-
-/** The named columns, the leading expand control's column and the trailing filter control's. */
-const COLUMN_COUNT = COLUMNS.length + 2
-
-/** The filter toggle's tooltip: the active filter count, or an invitation when there is none. */
-function activeFiltersText(count: number): string {
-  if (count === 0) {
-    return 'Show more filters'
-  }
-  return count === 1 ? '1 filter active' : `${String(count)} filters active`
-}
 
 /**
  * The given lifecycles, one expandable row each. `emptyText` fills the body when there are none.
@@ -429,4 +157,298 @@ export function SignBidirectionalLifecycleTable({
         ))}
     </div>
   )
+}
+
+/** Entries shown in one cell before the rest collapse into an ellipsis. */
+const MAX_STACKED = 3
+
+function Stacked({ children }: { children: readonly ReactNode[] }) {
+  return (
+    <div className="flex flex-col gap-1">
+      {children.slice(0, MAX_STACKED)}
+      {children.length > MAX_STACKED && (
+        <span aria-label={`${String(children.length - MAX_STACKED)} more`}>...</span>
+      )}
+    </div>
+  )
+}
+
+/** Block times, each followed by how long after `since` it is when `since` is given. */
+function Timestamps({ dates, since }: { dates: readonly Date[]; since?: Date }) {
+  return (
+    <Stacked>
+      {dates.map((date, index) => (
+        <span key={index} className="tabular-nums">
+          {formatLocalTimestamp(date)}
+          {since !== undefined && (
+            <span className="text-muted-foreground">
+              {' '}
+              ({formatDuration(date.getTime() - since.getTime())})
+            </span>
+          )}
+        </span>
+      ))}
+    </Stacked>
+  )
+}
+
+const MISSING_NOTIFICATION_EXPLANATION =
+  "No Sign Bidirectional Event on the configured Signet signer declares this request id, so the request's time, caller and record are unknown. The responses answer a request the MPC saw elsewhere: notified on another Signet signer, or never notified at all."
+
+function pendingResponseExplanation(destination: RequestDestination | null): string {
+  return destination === null
+    ? 'Waiting for the MPC to attest the response. An attestation is only expected once the foreign transaction is final on its destination chain, which can take minutes.'
+    : PENDING_RESPONSE_EXPLANATIONS[destination]
+}
+
+const PENDING_RESPONSE_EXPLANATIONS: Readonly<Record<RequestDestination, string>> = {
+  evm: 'Waiting for the MPC to attest the response. An attestation is only expected once the foreign transaction is finalised, which takes up to 15 minutes on an EVM chain.',
+  tron: 'Waiting for the MPC to attest the response. An attestation is only expected once the foreign transaction is solidified on Tron.',
+}
+
+/** The cell content of a lifecycle that holds responses and no request notification. */
+function WithoutNotification({ children }: { children: ReactNode }) {
+  return (
+    <span className="text-muted-foreground inline-flex items-center gap-1">
+      {children}
+      <InfoTooltip label="About the missing notification">
+        {MISSING_NOTIFICATION_EXPLANATION}
+      </InfoTooltip>
+    </span>
+  )
+}
+
+/** Mounted only while its row is expanded, as its checks read the MPC cache and EVM and Tron nodes. */
+function LifecycleDetails({ lifecycle }: { lifecycle: InspectedSignBidirectionalLifecycle }) {
+  const { signBidirectionalEvents, signatureRespondedEvents, respondBidirectionalEvents } =
+    lifecycle
+  const { validSignatureResponseIds, attestationChecks } = useLifecycleVerification(lifecycle)
+  const validAttestationIds =
+    attestationChecks.status === 'checked'
+      ? new Set(
+          [...attestationChecks.checks]
+            .filter(([, { status }]) => status === 'valid')
+            .map(([id]) => id),
+        )
+      : undefined
+  return (
+    <div className="grid grid-cols-3 divide-x">
+      <SignetEventsSection
+        heading="Sign Bidirectional Notification"
+        events={signBidirectionalEvents}
+        empty={<p className="text-muted-foreground">{MISSING_NOTIFICATION_EXPLANATION}</p>}
+        renderRecord={(event) => (
+          <>
+            <SignBidirectionalNotificationDetails record={event.record} />
+            <Separator />
+            <SignBidirectionalTransactionDetails event={event} />
+          </>
+        )}
+      />
+      <SignetEventsSection
+        heading="Signature Responded Event"
+        events={signatureRespondedEvents}
+        successfulEventIds={validSignatureResponseIds}
+        renderRecord={(event) => (
+          <>
+            <SignatureRespondedEventDetails record={event.record} />
+            <Separator />
+            <SignatureCheck notifications={signBidirectionalEvents} response={event.record} />
+          </>
+        )}
+      />
+      <SignetEventsSection
+        heading="Respond Bidirectional Event"
+        events={respondBidirectionalEvents}
+        successfulEventIds={validAttestationIds}
+        renderRecord={(event) => (
+          <>
+            <RespondBidirectionalEventDetails record={event.record} />
+            <Separator />
+            <AttestationCheck
+              checks={attestationChecks}
+              eventId={event.source.id}
+              destination={lifecycle.destination}
+            />
+          </>
+        )}
+      />
+    </div>
+  )
+}
+
+/** Hands `caller` to `onHide`, with the tooltip saying what that does. */
+function HideCallerButton({
+  caller,
+  onHide,
+}: {
+  caller: string
+  onHide: (caller: string) => void
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={HIDE_CALLER_TEXT}
+            onClick={() => onHide(caller)}
+          />
+        }
+      >
+        <EyeOff />
+      </TooltipTrigger>
+      <TooltipContent>{HIDE_CALLER_TEXT}</TooltipContent>
+    </Tooltip>
+  )
+}
+
+const HIDE_CALLER_TEXT = 'Hide all requests from this caller'
+
+function LifecycleRow({
+  lifecycle,
+  expandedByDefault,
+  onExcludeCaller,
+}: {
+  lifecycle: InspectedSignBidirectionalLifecycle
+  expandedByDefault: boolean
+  onExcludeCaller: (caller: string) => void
+}) {
+  const { signBidirectionalEvents, signatureRespondedEvents, respondBidirectionalEvents } =
+    lifecycle
+  const durationMs = signBidirectionalLifecycleDurationMs(lifecycle)
+  const requestedAt = signBidirectionalEvents[0]?.source.blockTimestamp
+  // Null until the row is toggled by hand. A toggled row keeps that choice, and an untouched one
+  // follows the default as it changes.
+  const [toggled, setToggled] = useState<boolean | null>(null)
+  const expanded = toggled ?? expandedByDefault
+  const detailsId = useId()
+  const router = useRouter()
+  const { network } = useMidnight()
+  // The public href carries the base path the app is served under.
+  const requestUrl = new URL(
+    router.buildLocation({
+      to: '/midnight/explorer',
+      search: { networkId: network, requestId: lifecycle.requestId },
+    }).publicHref,
+    window.location.origin,
+  ).href
+  return (
+    <>
+      <TableRow className="[&>td]:align-top">
+        <TableCell>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={expanded ? 'Collapse event details' : 'Expand event details'}
+            aria-expanded={expanded}
+            aria-controls={detailsId}
+            onClick={() => setToggled(!expanded)}
+          >
+            {expanded ? <ChevronUp /> : <ChevronDown />}
+          </Button>
+        </TableCell>
+        <TableCell>
+          {signBidirectionalEvents.length === 0 ? (
+            <WithoutNotification>no notification</WithoutNotification>
+          ) : (
+            <Timestamps
+              dates={signBidirectionalEvents.map((event) => event.source.blockTimestamp)}
+            />
+          )}
+        </TableCell>
+        <TableCell>
+          <span className="inline-flex items-center gap-1">
+            <CopyableHex value={lifecycle.requestId} label="request id" />
+            <CopyButton
+              value={requestUrl}
+              label="link to this request"
+              icon={<Link />}
+              tooltip="Copy a link to share this request"
+            />
+            <ExternalLinkButton href={requestUrl} label="Open this request in a new tab" />
+          </span>
+        </TableCell>
+        <TableCell>
+          {signBidirectionalEvents.length === 0 ? (
+            <WithoutNotification>unknown</WithoutNotification>
+          ) : (
+            <Stacked>
+              {signBidirectionalEvents.map((event) => (
+                <span key={event.source.id} className="inline-flex items-center gap-1">
+                  <CopyableHex value={event.record.callerAddress} label="caller address" />
+                  <HideCallerButton caller={event.record.callerAddress} onHide={onExcludeCaller} />
+                </span>
+              ))}
+            </Stacked>
+          )}
+        </TableCell>
+        <TableCell>Bidirectional</TableCell>
+        <TableCell>
+          {lifecycle.destination === null
+            ? null
+            : REQUEST_DESTINATION_LABELS[lifecycle.destination]}
+        </TableCell>
+        <TableCell>
+          {signatureRespondedEvents.length === 0 ? (
+            <PendingIcon tooltip="Waiting for the MPC to provide the signature" />
+          ) : (
+            <Timestamps
+              dates={signatureRespondedEvents.map((event) => event.source.blockTimestamp)}
+              since={requestedAt}
+            />
+          )}
+        </TableCell>
+        <TableCell>
+          {respondBidirectionalEvents.length === 0 ? (
+            <PendingIcon tooltip={pendingResponseExplanation(lifecycle.destination)} />
+          ) : (
+            <Timestamps
+              dates={respondBidirectionalEvents.map((event) => event.source.blockTimestamp)}
+            />
+          )}
+        </TableCell>
+        <TableCell>
+          {signBidirectionalEvents.length === 0 ? (
+            <WithoutNotification>unknown</WithoutNotification>
+          ) : durationMs === null ? (
+            <PendingIcon />
+          ) : (
+            formatDuration(durationMs)
+          )}
+        </TableCell>
+        <TableCell />
+      </TableRow>
+      {expanded && (
+        <TableRow id={detailsId} className="hover:bg-transparent">
+          <TableCell colSpan={COLUMN_COUNT} className="p-0 whitespace-normal">
+            <LifecycleDetails lifecycle={lifecycle} />
+          </TableCell>
+        </TableRow>
+      )}
+    </>
+  )
+}
+
+const COLUMNS = [
+  'Requested at',
+  'Request Id',
+  'Caller',
+  'Type',
+  'Destination',
+  'Signature',
+  'Response',
+  'Duration',
+] as const
+
+/** The named columns, the leading expand control's column and the trailing filter control's. */
+const COLUMN_COUNT = COLUMNS.length + 2
+
+/** The filter toggle's tooltip: the active filter count, or an invitation when there is none. */
+function activeFiltersText(count: number): string {
+  if (count === 0) {
+    return 'Show more filters'
+  }
+  return count === 1 ? '1 filter active' : `${String(count)} filters active`
 }

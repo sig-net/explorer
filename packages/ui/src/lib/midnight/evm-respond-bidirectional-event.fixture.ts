@@ -1,24 +1,20 @@
 import { hexToBytes, OutputKind, type RespondBidirectionalEvent } from '@sig-net/midnight'
 
-import { SIGNED_REQUEST_ID, SIGNED_REQUEST_MPC_ROOT_KEY } from './sign-bidirectional-event.fixture'
+import { EVM_SIGNED_REQUEST_ID } from './evm-sign-bidirectional-event.fixture'
 
-// Attestations for SIGNED_REQUEST, minted in Node with `attestRespondBidirectional` from
+// Attestations for EVM_SIGNED_REQUEST, minted in Node with `attestRespondBidirectional` from
 // `@sig-net/midnight/testing`, which does not run in a browser.
 
-export const FIXTURE_MPC_ROOT_KEY = SIGNED_REQUEST_MPC_ROOT_KEY
-
-/** The response key {@link FIXTURE_MPC_ROOT_KEY} derives for the request's sender. */
-export const FIXTURE_RESPONSE_KEY =
+/** The response key the request's MPC root key derives for its sender. */
+export const EVM_SIGNED_REQUEST_RESPONSE_KEY =
   '0x04e38d243d446c4eb45030a594e734e3f754234c9144c6ec2bdaad5eb6e41d4ba0424e33b550b81d655492b753a33c91016dec9c25f76a23b0010b9a473224b7ef'
 
-export const FIXTURE_BLOCK_HEIGHT = 9_000_000n
-
-const REQUEST_ID = SIGNED_REQUEST_ID
+export const EVM_SIGNED_REQUEST_ATTESTATION_BLOCK_HEIGHT = 9_000_000n
 
 /** Over the single byte 1: the ERC20 transfer's `true`, Borsh serialised. */
-export const EXECUTED_TRUE_ATTESTATION: RespondBidirectionalEvent = {
-  requestId: REQUEST_ID,
-  blockHeight: FIXTURE_BLOCK_HEIGHT,
+export const EVM_SIGNED_REQUEST_EXECUTED_TRUE_ATTESTATION: RespondBidirectionalEvent = {
+  requestId: EVM_SIGNED_REQUEST_ID,
+  blockHeight: EVM_SIGNED_REQUEST_ATTESTATION_BLOCK_HEIGHT,
   outputKind: OutputKind.executed,
   serializedOutputLength: 1n,
   outputHash: hexToBytes('964128a9faf20651ee613e71193d276de06718f194a8517e32805be89e1d6e00'),
@@ -34,10 +30,13 @@ export const EXECUTED_TRUE_ATTESTATION: RespondBidirectionalEvent = {
 }
 
 /** One attestation per output kind, each over an empty output. */
-export const EMPTY_OUTPUT_ATTESTATIONS: Record<OutputKind, RespondBidirectionalEvent> = {
+export const EVM_SIGNED_REQUEST_EMPTY_OUTPUT_ATTESTATIONS: Record<
+  OutputKind,
+  RespondBidirectionalEvent
+> = {
   [OutputKind.executed]: {
-    requestId: REQUEST_ID,
-    blockHeight: FIXTURE_BLOCK_HEIGHT,
+    requestId: EVM_SIGNED_REQUEST_ID,
+    blockHeight: EVM_SIGNED_REQUEST_ATTESTATION_BLOCK_HEIGHT,
     outputKind: OutputKind.executed,
     serializedOutputLength: 0n,
     outputHash: hexToBytes('457658ccd1c76524eb79c8b2b32db01dadf14adf6c74e27d870b31a941bce600'),
@@ -52,8 +51,8 @@ export const EMPTY_OUTPUT_ATTESTATIONS: Record<OutputKind, RespondBidirectionalE
     },
   },
   [OutputKind.failed]: {
-    requestId: REQUEST_ID,
-    blockHeight: FIXTURE_BLOCK_HEIGHT,
+    requestId: EVM_SIGNED_REQUEST_ID,
+    blockHeight: EVM_SIGNED_REQUEST_ATTESTATION_BLOCK_HEIGHT,
     outputKind: OutputKind.failed,
     serializedOutputLength: 0n,
     outputHash: hexToBytes('457658ccd1c76524eb79c8b2b32db01dadf14adf6c74e27d870b31a941bce600'),
@@ -68,8 +67,8 @@ export const EMPTY_OUTPUT_ATTESTATIONS: Record<OutputKind, RespondBidirectionalE
     },
   },
   [OutputKind.unviable]: {
-    requestId: REQUEST_ID,
-    blockHeight: FIXTURE_BLOCK_HEIGHT,
+    requestId: EVM_SIGNED_REQUEST_ID,
+    blockHeight: EVM_SIGNED_REQUEST_ATTESTATION_BLOCK_HEIGHT,
     outputKind: OutputKind.unviable,
     serializedOutputLength: 0n,
     outputHash: hexToBytes('457658ccd1c76524eb79c8b2b32db01dadf14adf6c74e27d870b31a941bce600'),
@@ -86,9 +85,9 @@ export const EMPTY_OUTPUT_ATTESTATIONS: Record<OutputKind, RespondBidirectionalE
 }
 
 /** A failed attestation over an empty output, by the secret key 0x22 repeated 32 times. */
-export const FOREIGN_KEY_ATTESTATION: RespondBidirectionalEvent = {
-  requestId: REQUEST_ID,
-  blockHeight: FIXTURE_BLOCK_HEIGHT,
+export const EVM_SIGNED_REQUEST_FOREIGN_KEY_ATTESTATION: RespondBidirectionalEvent = {
+  requestId: EVM_SIGNED_REQUEST_ID,
+  blockHeight: EVM_SIGNED_REQUEST_ATTESTATION_BLOCK_HEIGHT,
   outputKind: OutputKind.failed,
   serializedOutputLength: 0n,
   outputHash: hexToBytes('457658ccd1c76524eb79c8b2b32db01dadf14adf6c74e27d870b31a941bce600'),
