@@ -14,7 +14,7 @@ The explorer is three parts.
   and attestations itself, and asks EVM RPC nodes and the MPC's output cache directly from the
   browser for what those checks need.
 - **The backend** is a Node process. For each configured Midnight network it reads the Signet
-  contracts' events from an indexer (Blockfrost's, on preprod), inspects the transaction behind
+  contracts' events from an indexer, inspects the transaction behind
   each request, and stores everything in PostgreSQL. It serves what it stored to the UI as
   read-only JSON, across origins under CORS. The indexer's credentials stay on the server.
 - **PostgreSQL** 17 holds one schema per network. Only the backend writes them: it creates and
@@ -77,16 +77,16 @@ which the database URL below then carries:
 yarn db:up
 ```
 
-The backend reads preprod from Blockfrost, which needs a project id: create a project for Midnight
-Preprod at <https://blockfrost.io> and copy its id. Write the backend's configuration to
-`packages/backend/.env.local`, which git ignores:
+The backend reads preprod from an indexer, named by the URL of its GraphQL endpoint with any key
+the host asks for. Write the backend's configuration to `packages/backend/.env.local`, which git
+ignores:
 
 ```dotenv
 EXPLORER_DATABASE_URL=postgres://explorer:explorer@127.0.0.1:5432/explorer
 EXPLORER_HOST=127.0.0.1
 EXPLORER_CORS_ORIGINS=http://localhost:5173
 EXPLORER_MIDNIGHT_NETWORKS=preprod
-EXPLORER_MIDNIGHT_PREPROD_BLOCKFROST_PROJECT_ID=<your project id>
+EXPLORER_MIDNIGHT_PREPROD_INDEXER_URL=<your preprod indexer's GraphQL URL>
 ```
 
 Start the backend. It listens on `127.0.0.1:8080`, migrates the database and starts reading

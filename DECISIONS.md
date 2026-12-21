@@ -143,8 +143,9 @@ This would change if the SDK's decoder stopped running in the browser.
 
 ## The indexer is the one source
 
-The backend reads Midnight from Blockfrost's indexer over GraphQL, through the SDK's
-`signetEventSourceFromIndexer`, with the project token in the server's environment. The indexer's
+The backend reads each Midnight network from one indexer over GraphQL, through the SDK's
+`signetEventSourceFromIndexer`. The operator names that indexer by its whole URL, key included, in
+`EXPLORER_MIDNIGHT_<NETWORK>_INDEXER_URL`, and the backend builds no URL of its own. The indexer's
 event id is the primary key of `events` and the order of everything. A cycle reads up to
 `min(tip - tipMargin, cursor + maxRange)`, polls every 30 seconds by default, reads at most 2,000
 blocks a cycle, and keeps 6 blocks behind the indexer's tip. Each of these is a configuration value
@@ -173,7 +174,7 @@ contracts. The cycle that follows at once sends the first 3 again and finds noth
 transaction that emitted a sign bidirectional event adds one request for its raw bytes. Measured on
 preprod at the default interval of 30 seconds, that was 63 requests in 7 polls over 195 seconds,
 and in a second run 114 requests in 320 seconds: about 28,000 to 31,000 requests a day. The daily
-quota of the Blockfrost plan is not known. If it proves smaller than that, the interval goes up.
+quota of an indexer's plan is the operator's to check. If it proves smaller than that, the interval goes up.
 
 ## A network stops on a mismatch and is wiped only by an operator
 
@@ -203,7 +204,7 @@ The api package's `textWithoutUrlCredentials` cuts every URL inside a text the s
 applies it to a network's error and to every failed inspection reason, and the backend applies it to
 what it stores as the last error and to every line it logs.
 
-Why: the UI shows the source URL for information, and the Blockfrost project token is part of that
+Why: the UI shows the source URL for information, and an indexer's key can be part of that
 URL's query string. Error texts quote URLs too. The wire is the one place every service passes, and
 the stored copy is cut as well so that the database holds no token either.
 
