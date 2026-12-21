@@ -92,13 +92,6 @@ export const EXPLORER_DEFAULT_TIP_MARGIN_BLOCKS = 6
 
 export const EXPLORER_DEFAULT_MAX_RANGE_BLOCKS = 2_000
 
-/** Each network's Blockfrost indexer, which takes a project id as `?project_id=<id>`. */
-const BLOCKFROST_INDEXER_URLS: Partial<Record<MidnightNetwork, string>> = {
-  [MidnightNetwork.Preview]: 'https://midnight-preview.blockfrost.io/api/v0',
-  [MidnightNetwork.Preprod]: 'https://midnight-preprod.blockfrost.io/api/v0',
-  [MidnightNetwork.Mainnet]: 'https://midnight-mainnet.blockfrost.io/api/v0',
-}
-
 /**
  * The first block of a deployed network whose requests the MPC serves at key version 2, the one
  * key version the SDK derives keys at.
@@ -160,9 +153,9 @@ const indexerUrlSchema: EnvSchema<string> = {
   expected: "an http:// or https:// URL of the indexer's GraphQL endpoint",
 }
 
-const blockfrostProjectIdSchema: EnvSchema<string> = {
+const nexusApiKeySchema: EnvSchema<string> = {
   schema: z.string().regex(/^\S+$/u),
-  expected: 'a Blockfrost project id without whitespace',
+  expected: 'a Nexus API key without whitespace',
 }
 
 const contractAddressSchema: EnvSchema<string> = {
@@ -256,7 +249,7 @@ function readNetwork(
   timing: IngestTiming,
 ): BackendNetworkConfig | undefined {
   const prefix = `EXPLORER_MIDNIGHT_${network.toUpperCase()}`
-  const sourceUrl = readSourceUrl(reader, network, prefix)
+  const sourceUrl = readSourceUrl(reader, prefix)
   const signerContractAddress = readContractAddress(
     reader,
     `${prefix}_SIGNER_CONTRACT_ADDRESS`,
@@ -295,25 +288,19 @@ function readNetwork(
   }
 }
 
-function readSourceUrl(
-  reader: EnvReader,
-  network: MidnightNetwork,
-  prefix: string,
-): string | undefined {
-  const indexerUrlName = `${prefix}_INDEXER_URL`
-  const blockfrostIndexerUrl = BLOCKFROST_INDEXER_URLS[network]
-  if (blockfrostIndexerUrl === undefined) {
-    return reader.required(indexerUrlName, indexerUrlSchema)
+/**
+ * The network's indexer URL, with the network's Nexus API key, when it has one, as the URL's
+ * `api_key` query parameter.
+ */
+function readSourceUrl(reader: EnvReader, prefix: string): string | undefined {
+  const indexerUrl = reader.required(`${prefix}_INDEXER_URL`, indexerUrlSchema)
+  const nexusApiKey = reader.optional(`${prefix}_NEXUS_API_KEY`, nexusApiKeySchema)
+  if (indexerUrl === undefined || nexusApiKey === undefined) {
+    return indexerUrl
   }
-  const projectIdName = `${prefix}_BLOCKFROST_PROJECT_ID`
-  if (reader.isUnset(indexerUrlName) === reader.isUnset(projectIdName)) {
-    reader.problems.push(`set exactly one of ${indexerUrlName} and ${projectIdName}`)
-    return undefined
-  }
-  const projectId = reader.optional(projectIdName, blockfrostProjectIdSchema)
-  return projectId === undefined
-    ? reader.optional(indexerUrlName, indexerUrlSchema)
-    : `${blockfrostIndexerUrl}?project_id=${encodeURIComponent(projectId)}`
+  const sourceUrl = new URL(indexerUrl)
+  sourceUrl.searchParams.set('api_key', nexusApiKey)
+  return sourceUrl.toString()
 }
 
 function readContractAddress(
