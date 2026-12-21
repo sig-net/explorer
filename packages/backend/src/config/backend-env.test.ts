@@ -21,7 +21,7 @@ const MINIMAL_PREPROD_ENV: BackendEnv = {
   EXPLORER_DATABASE_URL: 'postgres://explorer:pw@127.0.0.1:5432/explorer',
   EXPLORER_CORS_ORIGINS: '*',
   EXPLORER_MIDNIGHT_NETWORKS: 'preprod',
-  EXPLORER_MIDNIGHT_PREPROD_INDEXER_URL: 'https://indexer.preprod.test/api/v4/graphql?key=k',
+  EXPLORER_MIDNIGHT_PREPROD_NEXUS_API_KEY: 'preprodAb+1/',
 }
 
 function failureOf(env: BackendEnv): string {
@@ -98,7 +98,7 @@ describe('parseBackendEnv', () => {
       EXPLORER_PORT: '70000secret',
       EXPLORER_CORS_ORIGINS: 'https://secret-origin.test/path',
       EXPLORER_MIDNIGHT_NETWORKS: 'preprod,preview',
-      EXPLORER_MIDNIGHT_PREPROD_INDEXER_URL: 'secret-preprod-indexer',
+      EXPLORER_MIDNIGHT_PREPROD_NEXUS_API_KEY: 'secret token',
       EXPLORER_MIDNIGHT_PREPROD_SIGNER_CONTRACT_ADDRESS: '0xsecretaddress',
       EXPLORER_MIDNIGHT_PREVIEW_INDEXER_URL: 'ftp://secret-indexer?key=secretkey',
       EXPLORER_MIDNIGHT_PREVIEW_START_BLOCK: '-5secret',
@@ -128,13 +128,35 @@ describe('parseBackendEnv', () => {
     }
   })
 
+  it("builds preview's and preprod's sources from a Nexus API key", () => {
+    const [preprod, preview] = parseBackendEnv({
+      ...MINIMAL_PREPROD_ENV,
+      EXPLORER_MIDNIGHT_NETWORKS: 'preprod,preview',
+      EXPLORER_MIDNIGHT_PREVIEW_NEXUS_API_KEY: 'previewAb+1/',
+    }).networks
+    expect(preprod?.config.sourceUrl).toBe(
+      'https://nexus.gerowallet.io/api/midnight/midnight-preprod/indexer/graphql?api_key=preprodAb%2B1%2F',
+    )
+    expect(preview?.config.sourceUrl).toBe(
+      'https://nexus.gerowallet.io/api/midnight/midnight-preview/indexer/graphql?api_key=previewAb%2B1%2F',
+    )
+    expect(
+      failureOf({
+        ...MINIMAL_PREPROD_ENV,
+        EXPLORER_MIDNIGHT_PREPROD_INDEXER_URL: 'https://indexer.test/graphql',
+      }),
+    ).toContain(
+      'set exactly one of EXPLORER_MIDNIGHT_PREPROD_INDEXER_URL and EXPLORER_MIDNIGHT_PREPROD_NEXUS_API_KEY',
+    )
+  })
+
   it("takes the SDK's addresses and the key version 2 start block by default", () => {
     const config = parseBackendEnv({
       ...MINIMAL_PREPROD_ENV,
       EXPLORER_MIDNIGHT_NETWORKS: 'preprod,preview,mainnet',
       EXPLORER_MIDNIGHT_PREVIEW_INDEXER_URL: 'https://indexer.preview.test/graphql',
       EXPLORER_MIDNIGHT_PREVIEW_SIGNER_CONTRACT_ADDRESS: SIGNER,
-      EXPLORER_MIDNIGHT_MAINNET_INDEXER_URL: 'https://indexer.mainnet.test/graphql',
+      EXPLORER_MIDNIGHT_MAINNET_NEXUS_API_KEY: 'mainnetAb',
     })
     const [preprod, preview, mainnet] = config.networks
     expect(preprod?.config).toMatchObject({
@@ -151,7 +173,8 @@ describe('parseBackendEnv', () => {
       signerContractAddress: getSignerContractAddress(MidnightNetwork.Mainnet),
       responderContractAddress: getResponderContractAddress(MidnightNetwork.Mainnet),
       startBlock: keyVersion2StartBlock(MidnightNetwork.Mainnet),
-      sourceUrl: 'https://indexer.mainnet.test/graphql',
+      sourceUrl:
+        'https://nexus.gerowallet.io/api/midnight/midnight-mainnet/indexer/graphql?api_key=mainnetAb',
     })
     expect(
       parseBackendEnv({ ...MINIMAL_PREPROD_ENV, EXPLORER_MIDNIGHT_PREPROD_START_BLOCK: '7' })
@@ -200,14 +223,14 @@ describe('parseBackendEnv', () => {
       failureOf({ ...MINIMAL_PREPROD_ENV, EXPLORER_MIDNIGHT_NETWORKS: 'preprod,preprod' }),
     ).toContain('EXPLORER_MIDNIGHT_NETWORKS is invalid')
     expect(
-      failureOf({ ...MINIMAL_PREPROD_ENV, EXPLORER_MIDNIGHT_PREPROD_INDEXER_URL: '' }),
-    ).toContain('EXPLORER_MIDNIGHT_PREPROD_INDEXER_URL is required')
+      failureOf({ ...MINIMAL_PREPROD_ENV, EXPLORER_MIDNIGHT_PREPROD_NEXUS_API_KEY: '' }),
+    ).toContain('set exactly one of EXPLORER_MIDNIGHT_PREPROD_INDEXER_URL and')
     expect(
       failureOf({
         ...MINIMAL_PREPROD_ENV,
         EXPLORER_MIDNIGHT_NETWORKS: 'preview',
       }),
-    ).toContain('EXPLORER_MIDNIGHT_PREVIEW_INDEXER_URL is required')
+    ).toContain('set exactly one of EXPLORER_MIDNIGHT_PREVIEW_INDEXER_URL and')
     expect(
       failureOf({
         ...MINIMAL_PREPROD_ENV,

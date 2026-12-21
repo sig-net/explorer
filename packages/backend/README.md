@@ -42,16 +42,21 @@ reads none of them.
 
 | Variable                                                 | Default                                                                          | Value                                                                                 |
 | -------------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `EXPLORER_MIDNIGHT_<NETWORK>_INDEXER_URL`                | required                                                                         | The `http://` or `https://` URL of the indexer's GraphQL endpoint                     |
+| `EXPLORER_MIDNIGHT_<NETWORK>_INDEXER_URL`                | required, except on preview, preprod and mainnet (below)                         | The `http://` or `https://` URL of the indexer's GraphQL endpoint                     |
+| `EXPLORER_MIDNIGHT_<NETWORK>_NEXUS_API_KEY`              | preview, preprod and mainnet (below)                                             | A Nexus API key for that Midnight network, without whitespace                         |
 | `EXPLORER_MIDNIGHT_<NETWORK>_SIGNER_CONTRACT_ADDRESS`    | the address the SDK publishes for the network, if it has one                     | The Signet signer's contract address: 32 bytes of hex, with or without `0x`           |
 | `EXPLORER_MIDNIGHT_<NETWORK>_RESPONDER_CONTRACT_ADDRESS` | the address the SDK publishes for the network, if it has one                     | The Signet responder's contract address, in the same form                             |
 | `EXPLORER_MIDNIGHT_<NETWORK>_START_BLOCK`                | on preview, preprod and mainnet, the network's key version 2 start block (below) | The lowest block height to read events from, a whole number. Required on `undeployed` |
 
-`EXPLORER_MIDNIGHT_<NETWORK>_INDEXER_URL` is the whole URL of that network's indexer, whoever
-hosts it, and the backend sends every query to it as it is written. A key the host asks for goes
-in the URL's query string or in its user and password, and makes the URL a secret: the backend cuts
-the query string and any user and password from every URL it logs or serves, so the UI shows the
-indexer's URL without them. A key in the URL's path is not cut.
+Preview, preprod and mainnet each take exactly one of `EXPLORER_MIDNIGHT_<NETWORK>_INDEXER_URL` and
+`EXPLORER_MIDNIGHT_<NETWORK>_NEXUS_API_KEY`. The key names Nexus's indexer of that network,
+`https://nexus.gerowallet.io/api/midnight/midnight-<network>/indexer/graphql`, with the key in its
+`api_key` query parameter. To get one, create an API key for that Midnight network at
+<https://nexus.gerowallet.io>: a key reads the one network it was created for. Preview also has a
+public indexer that takes no key, `https://indexer.preview.midnight.network/api/v4/graphql`, which
+`EXPLORER_MIDNIGHT_PREVIEW_INDEXER_URL` can name. An API key is a secret: the backend cuts the
+query string and any user and password from every URL it logs or serves, so the UI shows the
+indexer's URL without it.
 
 A deployed network is read from its key version 2 start block unless
 `EXPLORER_MIDNIGHT_<NETWORK>_START_BLOCK` says otherwise: the first block whose requests the MPC
@@ -225,7 +230,7 @@ where they may create databases: `yarn db:up` gives one. Each test file makes a 
 and drops it at the end. With the variable unset, those tests fail, they never skip.
 
 One test reads preprod itself, and runs only when `EXPLORER_TEST_PREPROD_INDEXER_URL` names a
-preprod indexer URL, key included.
+preprod indexer URL, API key included.
 
 ## Image
 
@@ -269,7 +274,7 @@ provides:
 
 - One replica. Readiness does not follow the database, so a second pod would gain nothing when the
   database is down, and every pod would run its own ingest loops.
-- The variables above, with each indexer URL that carries a key from a Secret. `EXPLORER_CORS_ORIGINS` names
+- The variables above, with each Nexus API key from a Secret. `EXPLORER_CORS_ORIGINS` names
   the origin the UI is served from (`https://sig-net.github.io` for GitHub Pages). Leave
   `EXPLORER_HOST` at its default so the pod listens on every interface.
 - A liveness probe on `GET /healthz` and a readiness probe on `GET /readyz`, both on port 8080.
@@ -279,7 +284,7 @@ provides:
   create the `pg_trgm` extension (`CREATE EXTENSION IF NOT EXISTS pg_trgm`), which the search
   indexes use. A user that cannot create it needs the extension created beforehand by one that
   can.
-- Outbound HTTPS to the indexer. A preprod network that is caught up sends
+- Outbound HTTPS to the indexer. Measured against Blockfrost's indexer, a preprod network that is caught up sends
   about 28,000 to 31,000 requests a day at the default poll interval (63 requests in 7 polls over
   195 seconds, and 114 requests in 320 seconds, each measured once). Each poll finds a few new
   blocks, stores them with 6 requests and checks the tip again with 3, and each transaction that
