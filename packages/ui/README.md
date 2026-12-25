@@ -7,15 +7,15 @@ repository's [README](../../README.md) describes. Why it is built this way is re
 
 ## Stack
 
-| Concern              | Tool                                                                           |
-| -------------------- | ------------------------------------------------------------------------------ |
-| UI                   | React 19.3 with the React Compiler enabled                                     |
-| Build and dev server | Vite 8 (Rolldown bundler) with `@vitejs/plugin-react` 6                        |
-| Language             | TypeScript 7 (native compiler), strict mode                                    |
-| Routing              | TanStack Router, file based, routes in `packages/ui/src/routes`                |
-| Styling              | Tailwind CSS 4 through `@tailwindcss/vite`                                     |
-| Tests                | Vitest 5 in browser mode (Chromium via Playwright) with `vitest-browser-react` |
-| Lint and format      | Oxlint (type aware) and Oxfmt                                                  |
+| Concern              | Tool                                                                                                                                                                                                         |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| UI                   | React 19.3 with the React Compiler enabled                                                                                                                                                                   |
+| Build and dev server | Vite 8 (Rolldown bundler) with `@vitejs/plugin-react` 6                                                                                                                                                      |
+| Language             | TypeScript 7 (native compiler), strict mode                                                                                                                                                                  |
+| Routing              | TanStack Router, file based, routes in `packages/ui/src/routes`                                                                                                                                              |
+| Styling              | Tailwind CSS 4 through `@tailwindcss/vite`                                                                                                                                                                   |
+| Tests                | The app's with Vitest 5 in browser mode (Chromium via Playwright) and `vitest-browser-react`, the Node scripts' under `packages/ui/scripts` with Node's test runner (`node --test`), both run by `yarn test` |
+| Lint and format      | Oxlint (type aware) and Oxfmt                                                                                                                                                                                |
 
 At the root, `yarn dev:ui`, `yarn build` and `yarn preview` run the app's scripts. `yarn test:watch`
 belongs to the app alone: run it as `yarn workspace @sig-net/explorer-ui test:watch`.
