@@ -93,10 +93,14 @@ build locally:
 EXPLORER_BASE_PATH=/explorer/ yarn build && EXPLORER_BASE_PATH=/explorer/ yarn preview
 ```
 
-Pages serves `404.html` for any path that is not a file, so the deploy workflow copies `index.html`
-to `404.html`. A link such as `/explorer/midnight/explorer?requestId=...` then loads the app, which
-routes it. The response carries the status 404, which browsers show as one console error and
-otherwise ignore.
+Pages answers a path with status 200 only when a file backs it, and it serves `foo.html` for `/foo`.
+After the build, the deploy workflow runs `node packages/ui/scripts/emit-route-pages.ts packages/ui/dist`,
+which reads the routes from the keys of `FileRoutesByTo` in `src/routeTree.gen.ts` and copies
+`index.html` to `<route>.html` for each one other than `/` (`midnight/explorer.html`), and to
+`404.html`. A link such as `/explorer/midnight/explorer?requestId=...` then loads the app with
+status 200, and the app routes it. Every other path, one with a trailing slash included
+(`/explorer/midnight/`), loads the app from `404.html` with status 404, which browsers show as one
+console error and otherwise ignore.
 
 The footer shows the build's version. A release build takes it from `EXPLORER_VERSION`. A build
 without that variable describes its checkout instead, as the latest release tag and the short

@@ -3,9 +3,11 @@
 # every deploy replaces the one before it.
 #
 # The build takes its base path from the Pages site itself: /explorer/ under
-# sig-net.github.io, / once the site has a custom domain. GitHub Pages serves 404.html for any
-# path that is not a file, so a copy of index.html under that name lets a deep link such as
-# /explorer/midnight/explorer?requestId=... load the app, which then routes it.
+# sig-net.github.io, / once the site has a custom domain. GitHub Pages answers a path with status
+# 200 only when a file backs it, serving foo.html for /foo, so the build gets a copy of index.html
+# as <route>.html for every route of the app: a deep link such as
+# /explorer/midnight/explorer?requestId=... then loads the app with status 200. Every other path,
+# one with a trailing slash included, loads the app from 404.html, another copy, with status 404.
 #
 # Dependencies are not cached between runs: a deploy job must not consume a poisonable cache.
 
@@ -78,8 +80,8 @@ jobs:
           EXPLORER_VERSION: ${{ github.ref_name }}
           VITE_EXPLORER_API_URL: https://explorer-api.sig.network
         run: yarn build
-      - name: Serve the app for every path that is not a file
-        run: cp packages/ui/dist/index.html packages/ui/dist/404.html
+      - name: Emit a page for every route, and 404.html for every other path
+        run: node packages/ui/scripts/emit-route-pages.ts packages/ui/dist
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: packages/ui/dist
