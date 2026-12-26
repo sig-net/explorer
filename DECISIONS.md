@@ -431,3 +431,23 @@ says its key version is not signed at, and the backend indexes nothing before th
 the MPC serves key version 2.
 
 This would change if the SDK derived keys at more than one key version.
+
+## GitHub Pages serves a page per route
+
+The Pages build holds a copy of `index.html` as `<route>.html` for every route of the app other
+than `/`, and keeps a copy as `404.html`. One script, `packages/ui/scripts/emit-route-pages.ts`,
+writes them all from the keys of `FileRoutesByTo` in the generated route tree, and the workflow
+holds no list of routes.
+
+Why `<route>.html`: Pages answers a path with status 200 only when a file backs it, and a folder
+holding `index.html` makes it redirect `/route` to `/route/`. `404.html` stays so that an unknown
+path, and a route with a trailing slash, still load the app with status 404. That Pages serves
+`foo.html` for `/foo` with no redirect while a folder `foo/` lies beside it was seen on one other
+Pages site: the first release that carries these pages is the proof for this one.
+
+Why no list: a list of routes beside the route tree is found out of step only when a release
+runs, since the workflow runs on a release tag alone. Derived from the route tree, the pages
+follow every route added or removed.
+
+This would change if a route took a parameter, which no static file can back, or if the site
+moved to a host that falls back to `index.html` with status 200 itself.

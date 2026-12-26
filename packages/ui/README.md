@@ -7,15 +7,15 @@ repository's [README](../../README.md) describes. Why it is built this way is re
 
 ## Stack
 
-| Concern              | Tool                                                                           |
-| -------------------- | ------------------------------------------------------------------------------ |
-| UI                   | React 19.3 with the React Compiler enabled                                     |
-| Build and dev server | Vite 8 (Rolldown bundler) with `@vitejs/plugin-react` 6                        |
-| Language             | TypeScript 7 (native compiler), strict mode                                    |
-| Routing              | TanStack Router, file based, routes in `packages/ui/src/routes`                |
-| Styling              | Tailwind CSS 4 through `@tailwindcss/vite`                                     |
-| Tests                | Vitest 5 in browser mode (Chromium via Playwright) with `vitest-browser-react` |
-| Lint and format      | Oxlint (type aware) and Oxfmt                                                  |
+| Concern              | Tool                                                                                                                                                                                                         |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| UI                   | React 19.3 with the React Compiler enabled                                                                                                                                                                   |
+| Build and dev server | Vite 8 (Rolldown bundler) with `@vitejs/plugin-react` 6                                                                                                                                                      |
+| Language             | TypeScript 7 (native compiler), strict mode                                                                                                                                                                  |
+| Routing              | TanStack Router, file based, routes in `packages/ui/src/routes`                                                                                                                                              |
+| Styling              | Tailwind CSS 4 through `@tailwindcss/vite`                                                                                                                                                                   |
+| Tests                | The app's with Vitest 5 in browser mode (Chromium via Playwright) and `vitest-browser-react`, the Node scripts' under `packages/ui/scripts` with Node's test runner (`node --test`), both run by `yarn test` |
+| Lint and format      | Oxlint (type aware) and Oxfmt                                                                                                                                                                                |
 
 At the root, `yarn dev:ui`, `yarn build` and `yarn preview` run the app's scripts. `yarn test:watch`
 belongs to the app alone: run it as `yarn workspace @sig-net/explorer-ui test:watch`.
@@ -93,10 +93,14 @@ build locally:
 EXPLORER_BASE_PATH=/explorer/ yarn build && EXPLORER_BASE_PATH=/explorer/ yarn preview
 ```
 
-Pages serves `404.html` for any path that is not a file, so the deploy workflow copies `index.html`
-to `404.html`. A link such as `/explorer/midnight/explorer?requestId=...` then loads the app, which
-routes it. The response carries the status 404, which browsers show as one console error and
-otherwise ignore.
+Pages answers a path with status 200 only when a file backs it, and it serves `foo.html` for `/foo`.
+After the build, the deploy workflow runs `node packages/ui/scripts/emit-route-pages.ts packages/ui/dist`,
+which reads the routes from the keys of `FileRoutesByTo` in `src/routeTree.gen.ts` and copies
+`index.html` to `<route>.html` for each one other than `/` (`midnight/explorer.html`), and to
+`404.html`. A link such as `/explorer/midnight/explorer?requestId=...` then loads the app with
+status 200, and the app routes it. Every other path, one with a trailing slash included
+(`/explorer/midnight/`), loads the app from `404.html` with status 404, which browsers show as one
+console error and otherwise ignore.
 
 The footer shows the build's version. A release build takes it from `EXPLORER_VERSION`. A build
 without that variable describes its checkout instead, as the latest release tag and the short

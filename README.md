@@ -241,8 +241,10 @@ for that tag form alone, and it fails before building anything when the tagged c
 `main`. Pages holds one site, so each deploy replaces the one before it.
 
 The site is served under `/explorer/`, which the workflow passes to the build as
-`EXPLORER_BASE_PATH`, and the workflow copies `index.html` to `404.html` so that a deep link loads
-the app. [packages/ui/README.md](packages/ui/README.md) explains both. The deployment runs in the
+`EXPLORER_BASE_PATH`. After the build the workflow gives every route of the app a page of its own,
+so that a deep link such as `/explorer/midnight/explorer` answers with status 200, and keeps a
+`404.html` that loads the app with status 404 for every other path.
+[packages/ui/README.md](packages/ui/README.md) explains both. The deployment runs in the
 `github-pages` environment, whose deployment rules must allow release tags (a tag rule
 `v[0-9]*.[0-9]*.[0-9]*`). Under Settings, Pages, the source is "GitHub Actions".
 
